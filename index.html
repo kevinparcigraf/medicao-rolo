@@ -1,0 +1,2261 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<!-- Política de segurança: só corre o código e os estilos escritos neste ficheiro. As únicas ligações permitidas são à base de dados partilhada (Google Firebase): confirmar a conta Google, renovar a sessão e ler ou gravar os dados. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebasedatabase.app https://*.firebaseio.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Medição de Rolo — Parcigraf</title>
+<style>
+/* ---------- cores (tema claro) ---------- */
+:root {
+  --fundo: #EDF2EE;                       /* verde claro da base de corte */
+  --cartao: #F8FBF8;                      /* fundo dos cartões */
+  --grelha: rgba(15, 42, 30, .07);        /* linhas finas da quadrícula */
+  --grelha-forte: rgba(15, 42, 30, .11);  /* linhas mais fortes, de 5 em 5 quadrados */
+  --tinta: #0F2A1E;                       /* texto principal */
+  --tinta-2: #4A6354;                     /* texto secundário */
+  --linha: rgba(15, 42, 30, .2);          /* contornos */
+  --acento: #B8005F;                      /* magenta dos botões principais e do foco */
+  --acento-tinta: #FFFFFF;                /* texto em cima do magenta */
+  --material: #C8106E;                    /* anel de material no desenho */
+  --anel: rgba(255, 255, 255, .32);       /* anéis finos por cima do material */
+  --nucleo: #B48E5A;                      /* tubo cor de cartão */
+  --aviso: #8A4F00;                       /* texto dos avisos */
+  --aviso-fundo: rgba(214, 140, 20, .14); /* fundo dos avisos */
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+/* ---------- cores (tema escuro, escolhido pelo sistema) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #0C261B; --cartao: #10301F; --grelha: rgba(200, 240, 215, .06); --grelha-forte: rgba(200, 240, 215, .1);
+    --tinta: #E6F2EA; --tinta-2: #A1BFAC; --linha: rgba(230, 242, 234, .22);
+    --acento: #FF5AAE; --acento-tinta: #2B0017; --material: #F0479A; --anel: rgba(0, 0, 0, .28);
+    --nucleo: #A2814F; --aviso: #F3BB55; --aviso-fundo: rgba(243, 187, 85, .12);
+    color-scheme: dark;
+  }
+}
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+*, *::before, *::after { box-sizing: inherit; }
+body {
+  margin: 0;
+  background-color: var(--fundo);
+  /* quadrícula de base de corte: 1 linha fina a cada 24px e uma mais forte a cada 5 quadrados */
+  background-image:
+    linear-gradient(var(--grelha-forte) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grelha-forte) 1px, transparent 1px),
+    linear-gradient(var(--grelha) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grelha) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  color: var(--tinta);
+  /* só fontes que já existem no aparelho: nada é descarregado */
+  font-family: "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.pagina { max-width: 940px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 56px; }
+h1, h2, h3 { margin: 0; line-height: 1.05; }
+h1 { font-size: clamp(2.1rem, 6.4vw, 3.6rem); font-weight: 800; letter-spacing: -0.015em; }
+h2 { font-size: 1.45rem; font-weight: 750; }
+h3 { font-size: 1.05rem; font-weight: 700; margin-top: 22px; }
+p { margin: 0; }
+.marca { font-weight: 700; color: var(--tinta-2); margin-bottom: 10px; }
+.entrada { margin-top: 12px; font-size: 1.15rem; color: var(--tinta-2); max-width: 46ch; }
+
+/* ---------- resultado ---------- */
+.painel { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr); gap: clamp(14px, 4vw, 40px); align-items: center; margin: 22px 0 16px; padding-top: 18px; border-top: 1px solid var(--linha); }
+/* ---------- ilustrações (só traço: mostram onde se mede, não quanto resta) ---------- */
+.ilustracao { margin: 6px 0 0; }
+.ilustracao svg { display: block; width: 100%; max-width: 300px; height: auto; }
+.ilustracao figcaption { color: var(--tinta-2); font-size: .92rem; margin-top: 2px; }
+.i-corpo { fill: var(--material); fill-opacity: .13; stroke: var(--tinta); stroke-width: 1.6; stroke-linejoin: round; }
+.i-face { fill: var(--cartao); stroke: var(--tinta); stroke-width: 1.6; stroke-linejoin: round; }
+.i-tubo { fill: var(--nucleo); stroke: var(--tinta); stroke-width: 1.3; }
+.i-furo { fill: var(--cartao); stroke: var(--tinta); stroke-width: 1; }
+.i-fino { fill: none; stroke: var(--tinta-2); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.i-certo { fill: none; stroke: var(--acento); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.i-errado { fill: none; stroke: var(--aviso); stroke-width: 4; stroke-linecap: round; }
+.i-ponto { fill: var(--acento); }
+.i-texto { fill: var(--tinta); font-size: 14.5px; font-weight: 650; text-anchor: middle; }
+.contexto { font-weight: 650; color: var(--tinta-2); margin-top: 8px; }
+.detalhe { margin-bottom: 14px; }
+.rotulo-resultado { font-weight: 700; margin-bottom: 4px; }
+.dados-linha { color: var(--tinta-2); font-size: .95rem; }
+.btn-texto { font: inherit; font-weight: 700; background: none; border: 0; padding: 0 4px; min-height: 48px; color: var(--acento); text-decoration: underline; cursor: pointer; border-radius: 8px; }
+.corte svg { width: 100%; height: auto; display: block; }
+.fantasma { fill: none; stroke: var(--tinta-2); stroke-width: 1.4; stroke-dasharray: 4 5; opacity: .75; }
+.material { fill: var(--material); }
+.anel { fill: none; stroke: var(--anel); stroke-width: .9; }
+.tubo { fill: var(--nucleo); }
+.furo { fill: var(--cartao); }
+.metros { font-size: clamp(2.5rem, 12vw, 6.2rem); font-weight: 800; font-stretch: 75%; line-height: .95; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.metros .unidade { font-size: .42em; font-stretch: 100%; margin-left: .12em; color: var(--tinta-2); font-weight: 700; }
+.area { font-size: 1.2rem; font-weight: 650; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.margem, .stock { color: var(--tinta-2); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.stock strong { color: var(--tinta); }
+.aviso:not(:empty) { background: var(--aviso-fundo); color: var(--aviso); font-weight: 600; padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; }
+.aviso p + p { margin-top: 6px; }
+.demo { border: 1.5px dashed var(--linha); padding: 12px 14px; border-radius: 10px; margin-bottom: 16px; color: var(--tinta-2); }
+
+/* ---------- cartões e campos ---------- */
+.cartao { background: var(--cartao); border: 1.5px solid var(--linha); border-radius: 16px; padding: clamp(16px, 3vw, 24px); margin-bottom: 18px; }
+.cartao > h2 { margin-bottom: 16px; }
+.campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px 18px; }
+.campo label, .rotulo-csv { display: block; font-weight: 650; margin-bottom: 6px; }
+.opc { font-weight: 400; color: var(--tinta-2); }
+.nota { display: block; color: var(--tinta-2); font-size: .92rem; margin-top: 5px; }
+input[type="text"], select, textarea {
+  font: inherit; font-size: 1.12rem; color: var(--tinta); background: var(--fundo);
+  border: 1.5px solid var(--linha); border-radius: 10px; padding: 11px 13px; width: 100%; min-height: 52px;
+  font-variant-numeric: tabular-nums;
+}
+textarea { font-size: .95rem; min-height: 96px; resize: vertical; }
+[hidden] { display: none !important; }
+fieldset { min-width: 0; }
+.campo, .cartao, .resultado { min-width: 0; }
+select { max-width: 100%; }
+.com-unidade { display: flex; align-items: stretch; min-width: 0; }
+.com-unidade input { min-width: 0; flex: 1 1 auto; width: auto; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.com-unidade span { display: flex; align-items: center; padding: 0 14px; border: 1.5px solid var(--linha); border-left: 0; border-radius: 0 10px 10px 0; color: var(--tinta-2); font-weight: 650; background: var(--cartao); }
+#largura-livre-caixa { margin-top: 8px; }
+#novo-material, #novo-inv { margin-top: 10px; padding: 12px; border: 1.5px dashed var(--linha); border-radius: 10px; }
+.medida { margin-top: 18px; }
+.medida input { font-size: 2.2rem; font-weight: 750; min-height: 68px; }
+.medida .com-unidade span { font-size: 1.2rem; }
+
+.btn { font: inherit; font-weight: 750; font-size: 1.05rem; min-height: 52px; padding: 12px 22px; border-radius: 999px; border: 2px solid var(--tinta); background: transparent; color: var(--tinta); cursor: pointer; }
+.btn-principal { background: var(--acento); border-color: var(--acento); color: var(--acento-tinta); width: 100%; max-width: 360px; }
+.btn-discreto { border-color: var(--linha); color: var(--tinta-2); }
+.btn-principal.btn-auto { width: auto; }
+.btn:hover { filter: brightness(1.06); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.acoes.juntas { margin-top: 10px; }
+
+/* ---------- calibração ---------- */
+details.recolhivel > summary { cursor: pointer; font-size: 1.25rem; font-weight: 750; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; min-height: 48px; }
+details.recolhivel > summary::-webkit-details-marker { display: none; }
+details.recolhivel > summary::before { content: "+"; display: inline-block; width: 1ch; font-weight: 800; color: var(--acento); }
+details.recolhivel[open] > summary::before { content: "−"; }
+details.recolhivel[open] > summary { margin-bottom: 10px; }
+.estado { font-size: .95rem; font-weight: 650; padding: 2px 10px; border-radius: 999px; border: 1.5px solid var(--linha); color: var(--tinta-2); }
+.estado.feita { border-color: transparent; background: var(--tinta); color: var(--fundo); }
+.calibracao h3 { margin: 24px 0 8px; }
+.tubo-linha { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.instrucoes { margin: 8px 0 12px; padding-left: 1.2em; color: var(--tinta-2); }
+.instrucoes li { margin-bottom: 4px; }
+.campo.estreito { max-width: 320px; margin-top: 10px; }
+.alternativa { margin-top: 16px; border-top: 1px solid var(--linha); padding-top: 4px; }
+.alternativa > summary { cursor: pointer; font-weight: 650; min-height: 48px; display: flex; align-items: center; color: var(--tinta-2); }
+.caixa { display: flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 650; cursor: pointer; }
+.caixa input { width: 24px; height: 24px; flex: none; accent-color: var(--acento); }
+#cal-erros { margin-top: 16px; }
+.calibracao[data-cal="espessura"] .so-nova { display: none; }
+.calibracao[data-cal="nova"] .so-espessura { display: none; }
+
+/* ---------- entrada com a conta Google e barra da base partilhada ---------- */
+#app { margin-top: 22px; }
+#porta { margin-top: 26px; max-width: 460px; }
+#porta-msg { margin-top: 14px; }
+.barra { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; color: var(--tinta-2); font-size: .95rem; margin-bottom: 10px; }
+.barra.desligado { background: var(--aviso-fundo); color: var(--aviso); font-weight: 600; padding: 6px 14px; border-radius: 10px; }
+
+/* ---------- inventário ---------- */
+.tabela-caixa { overflow-x: auto; position: relative; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--linha); white-space: nowrap; }
+th { font-size: .9rem; color: var(--tinta-2); font-weight: 650; }
+td.n, th.n { text-align: right; }
+td .apagar { font: inherit; background: none; border: 0; color: var(--tinta-2); cursor: pointer; border-radius: 8px; min-width: 48px; min-height: 48px; }
+.vazio td { color: var(--tinta-2); white-space: normal; }
+.rotulo-csv { margin-top: 20px; }
+
+/* ---------- explicação e rodapé ---------- */
+.explicacao { margin-top: 40px; max-width: 64ch; }
+.explicacao h2 { margin-bottom: 14px; }
+.explicacao p + p { margin-top: 12px; }
+.formula { font-weight: 700; font-size: 1.12rem; background: var(--cartao); border-left: 4px solid var(--material); padding: 12px 16px; border-radius: 0 10px 10px 0; }
+.explicacao ul { padding-left: 1.2em; margin: 14px 0 0; }
+.explicacao li { margin-bottom: 6px; }
+footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
+.visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- ecrãs estreitos (telemóvel) ---------- */
+@media (max-width: 600px) {
+  .painel { grid-template-columns: 84px minmax(0, 1fr); gap: 12px; margin-top: 14px; padding-top: 12px; }
+  .area { font-size: 1.05rem; }
+  .btn-principal { max-width: none; }
+}
+/* quem pediu menos movimento no sistema não vê transições */
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <header>
+    <p class="marca">Parcigraf</p>
+    <h1>Medição de Rolo</h1>
+    <p class="entrada">Quanto resta no rolo? Mede o diâmetro do rolo com uma fita métrica ou uma régua. Não é preciso desenrolar.</p>
+  </header>
+
+  <!-- Entrada com a conta Google: só aparece quando a página está ligada à base de dados partilhada. -->
+  <section id="porta" class="cartao" aria-labelledby="t-porta" hidden>
+    <h2 id="t-porta">Entrar</h2>
+    <p class="nota">Entra com a tua conta Google. Só entram as contas da equipa; os dados são partilhados por todos.</p>
+    <div class="acoes juntas">
+      <button id="entrar" class="btn btn-principal btn-auto" type="button">Entrar com Google</button>
+    </div>
+    <div id="porta-msg" class="aviso" role="alert"></div>
+  </section>
+
+  <div id="app" hidden>
+  <div id="barra-nuvem" class="barra" hidden><span id="estado-nuvem" role="status"></span> <button id="sair" class="btn-texto" type="button">Sair</button></div>
+
+  <section class="cartao" aria-labelledby="t-medir">
+    <h2 id="t-medir">Medir</h2>
+    <div class="campos">
+      <div class="campo">
+        <label for="material">Material</label>
+        <select id="material"></select>
+        <!-- formulário para adicionar um material (aparece ao escolher «+ Adicionar material…») -->
+        <div id="novo-material" hidden>
+          <label for="novo-nome">Nome do novo material</label>
+          <input id="novo-nome" type="text" autocomplete="off" maxlength="40" placeholder="ex.: Lona frontlit">
+          <div class="acoes juntas">
+            <button id="novo-guardar" class="btn btn-principal" type="button">Adicionar</button>
+            <button id="novo-cancelar" class="btn btn-discreto" type="button">Cancelar</button>
+          </div>
+        </div>
+        <button id="remover-material" class="btn-texto" type="button" hidden>Remover este material</button>
+        <small id="material-msg" class="nota" role="status"></small>
+      </div>
+      <div class="campo">
+        <label for="largura" id="largura-rotulo">Largura</label>
+        <select id="largura" aria-labelledby="largura-rotulo"></select>
+        <div class="com-unidade" id="largura-livre-caixa" hidden><input id="largura-livre" type="text" inputmode="decimal" autocomplete="off" maxlength="12" aria-label="Largura em milímetros"><span>mm</span></div>
+      </div>
+      <div class="campo">
+        <label for="ref">Referência <span class="opc" id="ref-opc">(opcional)</span></label>
+        <input id="ref" type="text" autocomplete="off" spellcheck="false" maxlength="24" placeholder="ex.: 3164MG">
+        <small id="ref-nota" class="nota"></small>
+      </div>
+    </div>
+    <!-- Ilustração: mostra só ONDE se mede. Não tem números nem escala. -->
+    <figure class="ilustracao" id="fig-diametro">
+      <svg viewBox="0 0 320 134" role="img" aria-label="Rolo visto de topo com a medida a passar pelo centro do tubo">
+        <circle class="i-corpo" cx="160" cy="66" r="56"/>                                              <!-- rolo visto de topo -->
+        <circle class="i-fino" cx="160" cy="66" r="44"/>                                               <!-- voltas de material -->
+        <circle class="i-fino" cx="160" cy="66" r="32"/>
+        <circle class="i-tubo" cx="160" cy="66" r="20"/>                                               <!-- tubo de cartão -->
+        <circle class="i-furo" cx="160" cy="66" r="17"/>                                               <!-- furo do tubo -->
+        <path class="i-fino" d="M104 36 V96 M216 36 V96"/>                                             <!-- os dois lados do rolo -->
+        <path class="i-certo" d="M104 66 H216 M113 59 L104 66 L113 73 M207 59 L216 66 L207 73"/>       <!-- medida, de um lado ao outro -->
+        <circle class="i-ponto" cx="160" cy="66" r="3"/>                                               <!-- centro do tubo -->
+      </svg>
+      <figcaption>Mede de um lado ao outro, a passar pelo centro do tubo.</figcaption>
+    </figure>
+
+    <div class="campo medida">
+      <label for="medida">Diâmetro do rolo</label>
+      <div class="com-unidade"><input id="medida" type="text" inputmode="decimal" autocomplete="off" maxlength="12"><span id="medida-unidade">mm</span></div>
+      <small class="nota">Em milímetros: 12 cm = 120 mm.</small>
+    </div>
+
+    <!-- O resultado fica logo abaixo da medida, para se ver enquanto se escreve (também no telemóvel). -->
+    <div class="painel" role="group" aria-label="Resultado">
+      <div class="corte"><svg id="corte" viewBox="0 0 240 240" role="img" aria-label="Corte do rolo: tubo, material que resta e tamanho de um rolo novo"></svg></div>
+      <div class="resultado" aria-live="polite">
+        <p class="rotulo-resultado">Metros a registar no stock</p>
+        <p class="metros"><span id="r-metros">—</span><span class="unidade">m</span></p>
+        <p class="contexto" id="r-contexto"></p>
+        <p class="area" id="r-area"></p>
+      </div>
+    </div>
+    <!-- explicação do resultado, a toda a largura para não ficar espremida no telemóvel -->
+    <div class="detalhe" aria-live="polite">
+      <p class="margem" id="r-margem"></p>
+      <p class="stock" id="r-stock"></p>
+    </div>
+    <div id="aviso" class="aviso" role="status"></div>
+    <p id="demo" class="demo" hidden>Estás a ver valores de exemplo. Nada disto fica guardado. O exemplo desliga-se quando tocares num campo.</p>
+    <p class="dados-linha"><span id="r-dados"></span> <button id="ir-dados" class="btn-texto" type="button"></button></p>
+
+    <div class="acoes">
+      <button id="juntar" class="btn btn-principal" type="button">Juntar ao inventário</button>
+      <button id="exemplo" class="btn btn-discreto" type="button">Ver exemplo</button>
+    </div>
+    <small id="juntar-motivo" class="nota" role="status"></small>
+  </section>
+
+  <details id="dados" class="cartao calibracao recolhivel" data-cal="nova">
+    <summary><span>Dados do rolo novo deste material</span> <span id="cal-estado" class="estado">por preencher</span></summary>
+
+    <!-- A: falta a referência (só nos materiais em que é obrigatória) -->
+    <div id="dados-bloqueio" hidden>
+      <p class="nota">Escreve primeiro a referência do rolo, lá em cima. Neste material cada referência tem os seus dados.</p>
+    </div>
+
+    <!-- B: dados já guardados. Ficam protegidos: só mudam com «Alterar» e «Guardar». -->
+    <div id="dados-resumo" hidden>
+      <p id="res-tubo" class="tubo-linha"></p>
+      <p id="res-rolo" class="tubo-linha"></p>
+      <p id="res-nota" class="nota"></p>
+      <div class="acoes juntas" id="res-acoes">
+        <button id="alterar" class="btn" type="button">Alterar</button>
+        <button id="apagar-dados" class="btn btn-discreto" type="button">Apagar estes dados</button>
+      </div>
+    </div>
+
+    <!-- C: formulário, em dois passos -->
+    <div id="dados-form" hidden>
+      <p class="nota">Faz-se uma vez só. Precisas de um tubo de cartão vazio da mesma marca e de um rolo novo. Todas as medidas são em milímetros.</p>
+      <p id="dados-alvo" class="nota"></p>
+
+      <h3>1. Mede o tubo vazio</h3>
+      <ul class="instrucoes">
+        <li>Usa um tubo vazio da mesma marca do rolo.</li>
+        <li>Mede o diâmetro exterior, de fora a fora, com paquímetro. Nunca pela volta.</li>
+        <li>Mede a 2–3 cm da ponta, porque a ponta pode estar amolgada.</li>
+        <li>Mede em três posições, rodando o paquímetro, e usa a média.</li>
+      </ul>
+      <figure class="ilustracao">
+        <svg viewBox="0 0 320 146" role="img" aria-label="Certo: o paquímetro encosta por fora do tubo. Errado: medir por dentro do furo.">
+          <circle class="i-tubo" cx="95" cy="72" r="46"/>                                              <!-- tubo visto de topo -->
+          <circle class="i-furo" cx="95" cy="72" r="39.5"/>                                            <!-- furo do tubo -->
+          <rect class="i-face" x="36" y="8" width="120" height="9" rx="2"/>                            <!-- régua do paquímetro -->
+          <path class="i-face" d="M41 17 H49 V78 L41 64 Z"/>                                           <!-- maxila esquerda, encostada por fora -->
+          <path class="i-face" d="M141 17 H149 V64 L141 78 Z"/>                                        <!-- maxila direita, encostada por fora -->
+          <path class="i-certo" d="M50.5 72 H139.5 M59.5 65 L50.5 72 L59.5 79 M130.5 65 L139.5 72 L130.5 79"/>   <!-- medida de fora a fora: as pontas tocam a borda de fora do tubo (49 e 141) -->
+          <text class="i-texto" x="95" y="140">Certo: de fora a fora</text>
+          <circle class="i-tubo" cx="245" cy="72" r="34"/>                                             <!-- o engano: medir por dentro -->
+          <circle class="i-furo" cx="245" cy="72" r="29"/>
+          <path class="i-fino" d="M216.7 72 H273.3 M223.7 67 L216.7 72 L223.7 77 M266.3 67 L273.3 72 L266.3 77"/>   <!-- as pontas tocam a borda de dentro do furo -->
+          <path class="i-errado" d="M212 104 L278 40"/>                                                <!-- risco por cima -->
+          <text class="i-texto" x="245" y="140">Errado: por dentro</text>
+        </svg>
+        <figcaption>Encosta o paquímetro por fora do tubo. Não meças por dentro do furo.</figcaption>
+      </figure>
+      <div class="campo estreito">
+        <label for="cal-tubo">Diâmetro exterior do tubo</label>
+        <div class="com-unidade"><input id="cal-tubo" type="text" inputmode="decimal" autocomplete="off" maxlength="12"><span>mm</span></div>
+        <small id="tubo-origem" class="nota"></small>
+      </div>
+
+      <h3>2. Mede um rolo novo</h3>
+      <p class="nota">Um rolo do mesmo material, acabado de abrir. Serve de régua para todos os outros, seja qual for a largura.</p>
+      <div class="campos">
+        <div class="campo">
+          <label for="cal-L0">Metros do rolo novo <span class="opc so-espessura">(opcional)</span></label>
+          <div class="com-unidade"><input id="cal-L0" type="text" inputmode="decimal" autocomplete="off" maxlength="12"><span>m</span></div>
+          <small class="nota">Vem na etiqueta.</small>
+        </div>
+        <div class="campo so-nova">
+          <label for="cal-C0">Diâmetro do rolo novo</label>
+          <div class="com-unidade"><input id="cal-C0" type="text" inputmode="decimal" autocomplete="off" maxlength="12"><span>mm</span></div>
+          <small class="nota">Em milímetros: 14 cm = 140 mm. De um lado ao outro, a passar pelo centro do tubo.</small>
+        </div>
+      </div>
+
+      <details id="sem-rolo" class="alternativa">
+        <summary>Não tenho um rolo novo</summary>
+        <label class="caixa"><input type="checkbox" id="cal-espessura"><span>Usar a espessura da ficha técnica</span></label>
+        <p class="nota">A ficha técnica não conta com o ar entre voltas nem com a tolerância de fabrico, e pode dar metros a mais. Quando tiveres um rolo novo, volta aqui e mede-o.</p>
+        <div class="campo estreito so-espessura">
+          <label for="cal-t">Espessura total (vinil + papel)</label>
+          <div class="com-unidade"><input id="cal-t" type="text" inputmode="decimal" autocomplete="off" maxlength="12"><span>µm</span></div>
+        </div>
+      </details>
+
+      <div id="cal-erros" class="aviso" role="alert"></div>
+      <div class="acoes juntas">
+        <button id="guardar-dados" class="btn btn-principal" type="button">Guardar</button>
+        <button id="cancelar-dados" class="btn btn-discreto" type="button">Cancelar</button>
+      </div>
+    </div>
+    <p id="cal-msg" class="nota" role="status"></p>
+  </details>
+
+  <!-- Inventário: fica recolhido enquanto está vazio e abre sozinho quando se junta o primeiro rolo.
+       (por dentro, o código continua a chamar-lhe «contagem») -->
+  <details id="contagem" class="cartao recolhivel">
+    <summary><span>Inventário</span> <span id="contagem-n" class="estado"></span></summary>
+    <p class="nota">Para o inventário anual. Junta aqui os rolos que fores medindo. No fim, carrega em «Novo inventário»: este fica guardado em PDF ou Excel e começas outro de raiz.</p>
+    <div class="tabela-caixa">
+      <table>
+        <thead><tr><th>Data</th><th>Material</th><th>Ref.</th><th class="n">Largura</th><th class="n">A registar (m)</th><th class="n">Estimativa (m)</th><th class="n">m²</th><th><span class="visualmente-oculto">Apagar</span></th></tr></thead>
+        <tbody id="linhas"></tbody>
+      </table>
+    </div>
+    <h3>Totais por material, referência e largura</h3>
+    <div class="tabela-caixa">
+      <table>
+        <thead><tr><th>Material</th><th>Ref.</th><th class="n">Largura</th><th class="n">Rolos</th><th class="n">Metros a registar</th><th class="n">m²</th></tr></thead>
+        <tbody id="totais"></tbody>
+      </table>
+    </div>
+    <div class="acoes">
+      <button id="descarregar-pdf" class="btn" type="button">Descarregar em PDF</button>
+      <button id="descarregar" class="btn" type="button">Descarregar para Excel</button>
+      <button id="copiar" class="btn" type="button">Copiar para colar no Excel</button>
+      <button id="novo-inv-abrir" class="btn btn-principal btn-auto" type="button">Novo inventário</button>
+    </div>
+    <!-- Fechar o inventário atual: guarda-o num ficheiro e esvazia a lista. -->
+    <div id="novo-inv" hidden>
+      <p id="novo-inv-resumo"></p>
+      <div class="campo estreito">
+        <label for="inv-nome">Nome deste inventário <span class="opc">(opcional)</span></label>
+        <input id="inv-nome" type="text" autocomplete="off" maxlength="60" placeholder="ex.: Inventário 2026">
+        <small id="inv-nome-nota" class="nota"></small>
+      </div>
+      <p class="rotulo-csv">Guardar este inventário em:</p>
+      <div class="acoes juntas">
+        <button id="inv-pdf" class="btn btn-principal btn-auto" type="button">PDF</button>
+        <button id="inv-excel" class="btn" type="button">Excel</button>
+        <button id="inv-ambos" class="btn" type="button">PDF e Excel</button>
+        <button id="inv-cancelar" class="btn btn-discreto" type="button">Cancelar</button>
+      </div>
+    </div>
+    <p id="acoes-msg" class="nota" role="status"></p>
+    <!-- Só aparece se o navegador não deixar copiar sozinho: o operador seleciona o texto e copia à mão. -->
+    <div id="csv-caixa" hidden>
+      <label for="csv" class="rotulo-csv">Seleciona este texto, copia-o e cola-o no Excel</label>
+      <textarea id="csv" readonly rows="4"></textarea>
+    </div>
+    <!-- O último inventário fechado fica guardado, para se poder descarregar outra vez. -->
+    <div id="inv-anterior" hidden>
+      <h3>Inventário anterior</h3>
+      <p id="inv-anterior-texto" class="nota"></p>
+      <div class="acoes juntas">
+        <button id="ant-pdf" class="btn" type="button">Descarregar em PDF</button>
+        <button id="ant-excel" class="btn" type="button">Descarregar para Excel</button>
+      </div>
+    </div>
+  </details>
+
+  <section class="cartao" aria-labelledby="t-copia">
+    <h2 id="t-copia">Cópia de segurança</h2>
+    <p id="copia-nota" class="nota"></p>
+    <!-- Só aparece na base partilhada, quando este aparelho ainda tem dados guardados do tempo em que a página trabalhava sozinha. -->
+    <div id="enviar-local-caixa" hidden>
+      <p class="nota">Este aparelho tem dados guardados de antes da base partilhada. Podes enviá-los para lá; nada do que já lá está é apagado.</p>
+      <div class="acoes juntas"><button id="enviar-local" class="btn" type="button">Enviar os dados deste aparelho</button></div>
+    </div>
+    <div class="acoes juntas">
+      <button id="exportar" class="btn" type="button">Exportar cópia de segurança</button>
+      <button id="importar" class="btn" type="button">Importar cópia de segurança</button>
+      <input id="ficheiro" type="file" accept=".json,application/json" hidden aria-label="Ficheiro da cópia de segurança">
+    </div>
+    <div id="importar-painel" hidden>
+      <p id="importar-resumo" class="nota"></p>
+      <div class="acoes juntas">
+        <button id="importar-juntar" class="btn" type="button">Juntar ao que já tenho</button>
+        <button id="importar-substituir" class="btn" type="button">Substituir tudo</button>
+        <button id="importar-cancelar" class="btn btn-discreto" type="button">Cancelar</button>
+      </div>
+    </div>
+    <p id="copia-msg" class="nota" role="status"></p>
+  </section>
+
+  <section class="explicacao" aria-labelledby="t-como">
+    <h2 id="t-como">Porque é que funciona</h2>
+    <p>Visto de lado, um rolo é como o tronco de uma árvore: cada volta de material é um anel. Somados os anéis, a área entre o tubo e a superfície é igual ao comprimento do material vezes a espessura. Comparando com um rolo novo do mesmo material, nem é preciso saber a espessura:</p>
+    <p class="formula">metros que restam = metros do novo × (diâmetro² − tubo²) ÷ (diâmetro do novo² − tubo²)</p>
+    <p>O tubo de cartão muda de marca para marca. Com o rolo cheio pesa pouco na conta. Perto do fim pesa muito: um milímetro de erro no tubo já são vários palmos de material. Por isso cada material tem o seu tubo.</p>
+    <ul>
+      <li>Mede o diâmetro com uma fita métrica ou uma régua encostada ao topo do rolo, de um lado ao outro, a passar pelo centro do tubo. Escreve a medida em milímetros.</li>
+      <li>Mede o tubo num tubo vazio, sempre pelo diâmetro, de fora a fora, com paquímetro. Nunca pela volta.</li>
+      <li>Mede o tubo a 2–3 cm da ponta, em três posições, rodando o paquímetro, e usa a média.</li>
+      <li>Se dois tubos da mesma marca diferirem mais de 0,5 mm, escreve a referência e guarda os dados por referência.</li>
+      <li>Para os dados do rolo novo, usa um rolo acabado de abrir e confirma os metros da etiqueta.</li>
+      <li>Rolos mal enrolados ou com folga dão valores acima do real. Por isso o «valor seguro» já desconta o erro da medição.</li>
+    </ul>
+  </section>
+
+  </div><!-- fim de #app -->
+
+  <footer>
+    <p id="rodape-dados"></p>
+    <p id="versao"></p>
+  </footer>
+</main>
+
+<script id="calculo">
+"use strict";
+/* ==========================================================================
+   CÁLCULO — funções puras (não mexem na página). São estas que os testes
+   automáticos correm. Tudo o que é configurável está no bloco CONFIG.
+   ========================================================================== */
+
+/* ---------------------------------- CONFIG ----------------------------------
+   Podes editar estes valores sem mexer no resto do ficheiro.
+   Um valor a null quer dizer «ainda não sabemos»: a ferramenta pede-o ao operador
+   em vez de inventar um valor por defeito.
+   --------------------------------------------------------------------------- */
+var CONFIG = {
+  versao: "1.0",                 // versão mostrada no rodapé
+  dataVersao: "2026-10-08",      // data da versão (ano-mês-dia)
+
+  // Lista de materiais.
+  //   id               nome interno, sem espaços nem acentos (não mudar depois de haver calibrações)
+  //   nome             nome mostrado ao operador
+  //   larguras         lista de larguras em mm; null = o operador escreve a largura
+  //   tuboDiametroMm   Ø exterior do tubo, de fora a fora, em mm; null = por medir
+  //   metrosRoloNovo   metros de um rolo novo (etiqueta); null = pedido na calibração
+  materiais: [
+    { id: "corte-oracal",  nome: "Vinil de corte Oracal",       larguras: null /* CONFIRMAR */, tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    // o blockout é mais grosso do que os vinis de corte normais: tem de ter calibração própria
+    { id: "corte-blockout-oracal", nome: "Vinil de corte blockout Oracal", larguras: null /* CONFIRMAR */, tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    { id: "corte-hexis",   nome: "Vinil de corte Hexis",        larguras: null /* CONFIRMAR */, tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    // refObrigatoria: há várias referências com espessuras diferentes, por isso os dados guardam-se sempre por referência
+    { id: "impressao",     nome: "Vinil de impressão",          larguras: null /* CONFIRMAR */, tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */, refObrigatoria: true },
+    { id: "perfurado",     nome: "Vinil perfurado",             larguras: [1000, 1370, 1520],   tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    { id: "fosco-lglc",    nome: "Vinil fosco LG/LC",           larguras: [1220, 1500],         tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    { id: "fosco-mactac",  nome: "Vinil fosco de corte MACTAC", larguras: [1220, 1520],         tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    { id: "lam-mono",      nome: "Laminação monomérica",        larguras: null /* CONFIRMAR */, tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    { id: "lam-poli",      nome: "Laminação polimérica",        larguras: null /* CONFIRMAR */, tuboDiametroMm: null /* MEDIR */, metrosRoloNovo: null /* CONFIRMAR */ },
+    { id: "outro",         nome: "Outro material",              larguras: null,                 tuboDiametroMm: null,             metrosRoloNovo: null }
+  ],
+
+  // Referências que contam como a mesma (esquerda = o que se escreve, direita = como conta).
+  equivalencias: { "3164M": "3164MG", "3164B": "3164MG" },   // CONFIRMAR: outras equivalências
+
+  // Referências que pertencem a um material: ao escrever uma referência começada por
+  // um destes números, o material é escolhido sozinho. (Orajet = vinil de impressão.)
+  refsPorMaterial: { "impressao": ["3164", "3162", "3651", "3551", "3951"] },
+
+  // Erro típico de cada instrumento. Entram na margem de erro do resultado.
+  erros: {
+    fitaMm: 2,        // fita à volta do rolo: ±2 mm (a página já não usa este método; fica para o cálculo e os testes)
+    diametroMm: 1,    // diâmetro do rolo medido com fita ou régua: ±1 mm (a afinar na validação no terreno)
+    tuboMm: 0.2       // Ø do tubo com paquímetro: ±0,2 mm (com régua, mudar para 1)
+  },
+
+  // Intervalos aceites em cada campo. Fora deles o valor é ignorado, com aviso.
+  limites: {
+    L0:      { min: 1,   max: 2000, nome: "Metros do rolo novo",       un: "m"  },
+    C0:      { min: 60,  max: 4000, nome: "Volta do rolo novo",        un: "mm" },
+    tubo:    { min: 20,  max: 500,  nome: "Diâmetro exterior do tubo", un: "mm" },
+    t_um:    { min: 20,  max: 3000, nome: "Espessura",                 un: "µm" },
+    largura: { min: 100, max: 5000, nome: "Largura",                   un: "mm" },
+    medida:  { min: 60,  max: 4000, nome: "Volta do rolo",             un: "mm" },
+    metros:  { min: 0,   max: 3000, nome: "Metros",                    un: "m"  }
+  },
+
+  // Base de dados partilhada (Google Firebase). Com isto preenchido, todos veem os mesmos dados e a página pede a conta Google.
+  // Com isto a null, a página trabalha sozinha e guarda os dados só no aparelho.
+  // São identificadores públicos, não são segredos. Quem pode entrar define-se nas regras da base de dados (ver GUIA_PARTILHA.md).
+  //   exemplo: { apiKey: "AIza...", baseDados: "https://o-teu-projeto-default-rtdb.europe-west1.firebasedatabase.app", clienteGoogle: "1234567890-abc123.apps.googleusercontent.com" }
+  nuvem: {
+    apiKey: "AIzaSyCzYcsPBliif_P2cQtJHUi1ZU-omgEluXI",                                              // identificador do projeto Firebase «medicao-rolo»
+    baseDados: "https://medicao-rolo-default-rtdb.europe-west1.firebasedatabase.app",              // endereço da base de dados (Bélgica)
+    clienteGoogle: "264777522860-g0k5aesu0a8m5109kellg8ioevt7dtkp.apps.googleusercontent.com"     // cliente da entrada com Google
+  },
+
+  casasDecimais: 2,         // casas decimais dos metros (valor seguro arredondado por defeito)
+  avisoFracao: 1.03,        // acima de 103 % de um rolo novo, pede para confirmar
+  maxLinhas: 2000,          // limite de linhas num inventário
+  maxMateriais: 50,         // limite de materiais adicionados pelo operador
+  maxBytesCopia: 1048576    // tamanho máximo de uma cópia de segurança importada (1 MB)
+};
+
+// Diz se um objeto tem mesmo aquela chave (e não uma herdada, como «constructor»).
+function tem(obj, chave) {
+  return Object.prototype.hasOwnProperty.call(obj, chave);
+}
+
+// Converte o que o operador escreveu num número. Aceita vírgula ou ponto nas décimas.
+// Rejeita separadores de milhares («1.234,5»), letras e texto vazio. Devolve NaN se não servir.
+function numero(txt) {
+  if (typeof txt === "number") return isFinite(txt) ? txt : NaN;   // já é número (vem de uma cópia de segurança)
+  if (typeof txt !== "string") return NaN;                         // qualquer outra coisa não serve
+  var s = txt.trim();                                              // tira os espaços das pontas
+  if (s.length === 0 || s.length > 20) return NaN;                 // vazio ou demasiado comprido
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return NaN;            // só algarismos e, no máximo, um separador decimal
+  return parseFloat(s.replace(",", "."));                          // troca a vírgula por ponto e converte
+}
+
+// Diz se um valor está dentro do intervalo aceite para um campo do CONFIG.limites.
+function noIntervalo(valor, campo) {
+  var lim = CONFIG.limites[campo];                                  // vai buscar os limites desse campo
+  return isFinite(valor) && valor >= lim.min && valor <= lim.max;   // tem de ser número e estar entre o mínimo e o máximo
+}
+
+// Frase que explica o intervalo de um campo. emDiametro = o operador escreveu um diâmetro
+// e nós guardamos a volta, por isso os limites mostrados são divididos por π.
+function mensagemIntervalo(campo, emDiametro) {
+  var lim = CONFIG.limites[campo];                                        // limites desse campo
+  var min = emDiametro ? Math.ceil(lim.min / Math.PI) : lim.min;          // mínimo, na unidade que o operador usou
+  var max = emDiametro ? Math.floor(lim.max / Math.PI) : lim.max;         // máximo, na unidade que o operador usou
+  var nome = emDiametro ? lim.nome.replace("Volta", "Diâmetro") : lim.nome;   // «Volta do rolo novo» passa a «Diâmetro do rolo novo»
+  return nome + ": tem de estar entre " + min + " e " + max + " " + lim.un + ". O valor foi ignorado; confirma a unidade (" + lim.un + ").";
+}
+
+// Referência limpa: maiúsculas, só letras, números e hífen, no máximo 24 caracteres.
+function limparRef(txt) {
+  return String(txt == null ? "" : txt).toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
+}
+
+// Referência normalizada: limpa e com as equivalências do CONFIG aplicadas (3164M -> 3164MG).
+function normalizarRef(txt) {
+  var s = limparRef(txt);                                                   // primeiro limpa
+  return tem(CONFIG.equivalencias, s) ? CONFIG.equivalencias[s] : s;        // depois troca, se houver equivalência
+}
+
+// Dada uma referência, diz a que material pertence (id) ou "" se não for conhecida.
+function materialDaRef(ref) {
+  var s = limparRef(ref);                                        // trabalha sempre com a referência limpa
+  if (!s) return "";                                             // sem referência não há nada a procurar
+  var ids = Object.keys(CONFIG.refsPorMaterial);                 // materiais que têm referências associadas
+  for (var i = 0; i < ids.length; i++) {                         // percorre cada material
+    var prefixos = CONFIG.refsPorMaterial[ids[i]];               // os números por que as referências começam
+    for (var j = 0; j < prefixos.length; j++) {                  // percorre cada número
+      if (s.indexOf(prefixos[j]) === 0) return ids[i];           // a referência começa por este número: encontrámos
+    }
+  }
+  return "";                                                     // nenhuma correspondência
+}
+
+// A volta (perímetro) a partir do que foi medido: se for diâmetro, multiplica por π.
+function voltaDe(metodo, valor) {
+  return metodo === "diametro" ? valor * Math.PI : valor;
+}
+
+// Metros que restam no rolo.
+//   metodo  "volta" ou "diametro" (como o rolo foi medido)
+//   medida  o valor medido, em mm
+//   cal     { modo: "nova" | "espessura", L0 (m), C0 (volta do rolo novo, mm), t_um (µm), tubo (Ø exterior, mm) }
+//   erros   opcional; por defeito usa CONFIG.erros
+// Devolve { L, f, Lmin, Lmax } ou { erro: "..." }.
+function calcular(metodo, medida, cal, erros) {
+  var e = erros || CONFIG.erros;                                           // erros dos instrumentos
+  if (!cal || !(cal.tubo > 0)) return { erro: "tubo-por-medir" };          // sem tubo medido não se calcula: nunca se inventa
+  var d = cal.tubo;                                                        // Ø exterior do tubo, em mm
+  var dT = e.tuboMm;                                                       // erro na medição do tubo, em mm
+  var comp;                                                                // função: (volta do rolo, Ø do tubo) -> metros
+  if (cal.modo === "espessura") {
+    if (!(cal.t_um > 0)) return { erro: "calibracao-espessura" };          // falta a espessura
+    var t = cal.t_um / 1000;                                               // µm -> mm
+    comp = function (Cx, dx) {
+      var cx = Math.PI * dx;                                               // volta do tubo = π × Ø
+      return Math.max(0, Cx * Cx - cx * cx) / (4 * Math.PI * t) / 1000;    // área da coroa ÷ espessura, de mm para m
+    };
+  } else {
+    if (!(cal.L0 > 0) || !(cal.C0 > 0)) return { erro: "sem-calibracao" }; // falta o rolo novo
+    if (cal.C0 <= Math.PI * (d + dT)) return { erro: "calibracao-nova" };  // o rolo novo tem de ser maior do que o tubo
+    comp = function (Cx, dx) {
+      var cx = Math.PI * dx;                                               // volta do tubo = π × Ø
+      return cal.L0 * Math.max(0, Cx * Cx - cx * cx) / (cal.C0 * cal.C0 - cx * cx);   // L = L0 × (C² − c²) ÷ (C0² − c²)
+    };
+  }
+  if (!isFinite(medida) || medida <= 0) return { erro: "sem-medida" };     // ainda não há medida
+  var C = voltaDe(metodo, medida);                                         // a medida, sempre como volta
+  if (C > CONFIG.limites.medida.max) return { erro: "medida-fora" };       // maior do que qualquer rolo possível
+  if (C <= Math.PI * d) return { erro: "abaixo-tubo" };                    // menor do que o próprio tubo
+  var dC = metodo === "diametro" ? e.diametroMm * Math.PI : e.fitaMm;      // erro da medida do rolo, como volta
+  var L = comp(C, d);                                                      // valor central
+  var combinacoes = [                                                      // as quatro combinações de erro
+    comp(C - dC, d - dT), comp(C - dC, d + dT),
+    comp(C + dC, d - dT), comp(C + dC, d + dT)
+  ];
+  return {
+    L: L,                                                // metros estimados
+    f: cal.L0 > 0 ? L / cal.L0 : NaN,                    // fração de um rolo novo (só se soubermos os metros do novo)
+    Lmin: Math.min.apply(null, combinacoes),             // pior caso
+    Lmax: Math.max.apply(null, combinacoes)              // melhor caso
+  };
+}
+
+// Engano típico: a fita de costura está numerada em centímetros e a ferramenta pede milímetros.
+// Devolve true quando a medida não serve tal como está, mas serviria multiplicada por 10.
+function pareceCentimetros(metodo, medida, cal) {
+  if (!isFinite(medida) || medida <= 0) return false;                   // sem medida não há nada a adivinhar
+  if (!calcular(metodo, medida, cal).erro) return false;                // a medida já serve: não é engano
+  var r = calcular(metodo, medida * 10, cal);                           // a mesma medida, lida como centímetros
+  return !r.erro && !(r.f > CONFIG.avisoFracao);                        // serve, e não dá mais do que um rolo novo
+}
+
+// Volta que um rolo novo teria (para o desenho). Na calibração por espessura calcula-se
+// a partir dos metros do rolo novo, se forem conhecidos. Devolve NaN se não der para saber.
+function voltaRoloNovo(cal) {
+  if (!cal || !(cal.tubo > 0)) return NaN;                              // sem tubo não há desenho à escala
+  if (cal.modo !== "espessura") return cal.C0 > 0 ? cal.C0 : NaN;       // com rolo novo: é a volta medida
+  if (!(cal.L0 > 0) || !(cal.t_um > 0)) return NaN;                     // por espessura: precisa dos metros e da espessura
+  var c = Math.PI * cal.tubo;                                           // volta do tubo
+  return Math.sqrt(c * c + cal.L0 * 1000 * 4 * Math.PI * cal.t_um / 1000);   // fórmula da espessura, ao contrário
+}
+
+// Valor seguro para o stock: o limite inferior da margem, arredondado por defeito.
+function valorSeguro(r, casas) {
+  var n = typeof casas === "number" ? casas : CONFIG.casasDecimais;     // casas decimais a usar
+  var p = Math.pow(10, n);                                              // 10, 100, ...
+  return Math.floor(Math.max(0, r.Lmin) * p + 1e-9) / p;                // corta sempre para baixo (o 1e-9 evita erros de vírgula flutuante)
+}
+
+// Área em m²: metros × largura (mm) ÷ 1000.
+function areaDe(metros, larguraMm) {
+  return metros * larguraMm / 1000;
+}
+
+// Célula de CSV segura: trava fórmulas injetadas (=, +, -, @, tabulação, CR) e escapa aspas e separadores.
+function celulaCSV(v) {
+  var s = String(v == null ? "" : v);                                    // tudo passa a texto
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;                               // começa como uma fórmula: leva um apóstrofo à frente
+  if (/[;"\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';         // tem aspas, ; ou quebras de linha: vai entre aspas
+  return s;
+}
+
+// Número para o CSV: vírgula decimal e casas fixas.
+function decimalCSV(x, casas) {
+  var n = typeof casas === "number" ? casas : CONFIG.casasDecimais;      // casas decimais a usar
+  return x.toFixed(n).replace(".", ",");                                 // troca o ponto pela vírgula
+}
+
+// Data e hora locais «2026-10-08 14:32» a partir de uma data ISO.
+function dataLocal(iso) {
+  var d = new Date(iso);                                                 // converte o texto numa data
+  if (isNaN(d.getTime())) return "";                                     // data inválida
+  function dois(n) { return (n < 10 ? "0" : "") + n; }                   // 7 -> «07»
+  return d.getFullYear() + "-" + dois(d.getMonth() + 1) + "-" + dois(d.getDate()) + " " + dois(d.getHours()) + ":" + dois(d.getMinutes());
+}
+
+// Texto completo do CSV da contagem (cabeçalho + uma linha por rolo).
+function textoCSV(contagem, quebra) {
+  var linhas = ["data;material;referencia;largura_mm;metros_estimados;metros_seguros;m2_seguros"];   // cabeçalho fixo
+  contagem.forEach(function (l) {                                        // uma linha por rolo
+    linhas.push([
+      dataLocal(l.quando), l.material, l.ref || "", String(l.largura),
+      decimalCSV(l.metros), decimalCSV(l.seguro), decimalCSV(areaDe(l.seguro, l.largura))
+    ].map(celulaCSV).join(";"));                                         // cada célula passa pela proteção
+  });
+  return linhas.join(quebra || "\n");
+}
+
+/* ---------- validação de dados guardados e de cópias de segurança ----------
+   Tudo o que vem de fora (dados guardados ou ficheiro) passa por aqui. Só se copiam
+   os campos conhecidos, com o tipo e o intervalo certos. O resto é ignorado.   */
+
+// Texto sem caracteres de controlo e com tamanho máximo.
+function textoSeguro(v, max) {
+  if (typeof v !== "string") return "";                                  // só texto
+  return v.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, max);   // tira caracteres invisíveis e corta
+}
+
+// Data ISO válida («2026-10-08T13:32:00.000Z») ou null.
+function dataISO(v) {
+  if (typeof v !== "string") return null;                                                  // só texto
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(v)) return null;          // formato exato
+  return isNaN(Date.parse(v)) ? null : v;                                                  // e tem de ser uma data que existe
+}
+
+// Número de um campo, já validado pelo intervalo; null se faltar ou não servir.
+function campoValidado(v, campo) {
+  if (v === null || v === undefined) return null;      // campo vazio
+  var n = numero(v);                                   // passa sempre pela mesma função de leitura
+  return noIntervalo(n, campo) ? n : null;             // fora do intervalo é como se não existisse
+}
+
+// Uma calibração limpa, ou null se não tiver nada de útil.
+function limparCalibracao(o) {
+  if (typeof o !== "object" || o === null || Array.isArray(o)) return null;   // tem de ser um objeto simples
+  var tubo = campoValidado(o.tubo, "tubo");                                   // Ø do tubo
+  var r = {
+    modo: o.modo === "espessura" ? "espessura" : "nova",             // só há dois modos
+    medidaNova: o.medidaNova === "diametro" ? "diametro" : "volta",  // como o rolo novo foi medido
+    L0: campoValidado(o.L0, "L0"),                                   // metros do rolo novo
+    C0: campoValidado(o.C0, "C0"),                                   // volta do rolo novo
+    t_um: campoValidado(o.t_um, "t_um"),                             // espessura
+    tubo: tubo,                                                      // Ø do tubo corrigido no painel
+    tuboQuando: tubo === null ? null : dataISO(o.tuboQuando),        // quando o tubo foi medido
+    tuboOrigem: tubo === null ? null : "medido no painel",           // origem (texto fixo, nunca vem do ficheiro)
+    quando: dataISO(o.quando)                                        // quando a calibração foi guardada
+  };
+  if (r.L0 === null && r.C0 === null && r.t_um === null && r.tubo === null) return null;   // vazia: não se guarda
+  return r;
+}
+
+// Conjunto de calibrações limpo. Devolve { dados, ignorados }.
+function limparCalibracoes(obj) {
+  var dados = {}, ignorados = 0;                                               // resultado e contador do que ficou de fora
+  if (typeof obj !== "object" || obj === null || Array.isArray(obj)) return { dados: dados, ignorados: 0 };
+  Object.keys(obj).forEach(function (k) {                                      // percorre só as chaves do próprio objeto
+    if (!/^(ref:[A-Z0-9-]{1,24}|mat:[a-z0-9-]{1,40})$/.test(k)) { ignorados++; return; }   // chave desconhecida (inclui __proto__, constructor, prototype)
+    var c = limparCalibracao(obj[k]);                                          // limpa a calibração
+    if (c) dados[k] = c; else ignorados++;                                     // guarda-a ou conta-a como ignorada
+  });
+  return { dados: dados, ignorados: ignorados };
+}
+
+// Lista da contagem limpa. Devolve { dados, ignorados }.
+function limparContagem(lista) {
+  var dados = [], ignorados = 0;                                               // resultado e contador
+  if (!Array.isArray(lista)) return { dados: dados, ignorados: 0 };            // tem de ser uma lista
+  lista.forEach(function (l) {                                                 // percorre cada linha
+    if (typeof l !== "object" || l === null || Array.isArray(l)) { ignorados++; return; }   // linha que não é objeto
+    var linha = {
+      quando: dataISO(l.quando),                                               // data da medição
+      material: textoSeguro(l.material, 60),                                   // nome do material
+      ref: typeof l.ref === "string" ? normalizarRef(l.ref) : "",              // referência normalizada
+      largura: campoValidado(l.largura, "largura"),                            // largura em mm
+      metros: campoValidado(l.metros, "metros"),                               // metros estimados
+      seguro: campoValidado(l.seguro, "metros")                                // metros seguros
+    };
+    if (!linha.quando || !linha.material || linha.largura === null || linha.metros === null || linha.seguro === null) { ignorados++; return; }
+    if (typeof l.id === "string" && /^[a-z0-9-]{4,32}$/.test(l.id)) linha.id = l.id;   // identificador da linha (as linhas antigas não têm)
+    dados.push(linha);                                                         // linha boa
+  });
+  if (dados.length > CONFIG.maxLinhas) {                                       // acima do limite ficam só as mais recentes
+    ignorados += dados.length - CONFIG.maxLinhas;
+    dados = dados.slice(-CONFIG.maxLinhas);
+  }
+  return { dados: dados, ignorados: ignorados };
+}
+
+/* ---------- inventário: nome, totais e ficheiro PDF ---------- */
+var MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+// Data «9-nov-2026» (hora local) a partir de uma data ISO.
+function dataComMes(iso) {
+  var d = new Date(iso);                                                 // converte o texto numa data
+  if (isNaN(d.getTime())) return "";                                     // data inválida
+  return d.getDate() + "-" + MESES[d.getMonth()] + "-" + d.getFullYear();
+}
+
+// Nome do inventário: o que o operador escreveu ou, se não escreveu nada, «INVENTÁRIO 9-nov-2026».
+function nomeInventario(txt, iso) {
+  var limpo = textoSeguro(typeof txt === "string" ? txt.replace(/\s+/g, " ") : "", 60);   // sem caracteres invisíveis, no máximo 60
+  return limpo || "INVENTÁRIO " + dataComMes(iso);
+}
+
+// Nome de ficheiro seguro a partir do nome do inventário: sem acentos, só letras, números, hífen e _.
+function nomeFicheiro(nome) {
+  var acentos = new RegExp("[" + String.fromCharCode(0x300) + "-" + String.fromCharCode(0x36F) + "]", "g");   // os acentos, depois de separados das letras
+  var s = String(nome == null ? "" : nome).normalize("NFD").replace(acentos, "");                              // «Inventário» -> «Inventario»
+  s = s.replace(/[^A-Za-z0-9-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60);                                  // o resto passa a _
+  return s || "inventario";
+}
+
+// Totais por material + referência + largura, por ordem alfabética.
+function totaisInventario(linhas) {
+  var grupos = {};
+  linhas.forEach(function (l) {
+    var k = "g:" + l.material + "|" + (l.ref || "") + "|" + l.largura;    // o prefixo evita chaves especiais
+    if (!tem(grupos, k)) grupos[k] = { material: l.material, ref: l.ref || "", largura: l.largura, n: 0, m: 0, m2: 0 };
+    grupos[k].n++; grupos[k].m += l.seguro; grupos[k].m2 += areaDe(l.seguro, l.largura);
+  });
+  return Object.keys(grupos).sort().map(function (k) { return grupos[k]; });
+}
+
+// Inventário fechado (o «anterior») limpo, ou null se não servir.
+function limparInventarioAnterior(o) {
+  if (typeof o !== "object" || o === null || Array.isArray(o)) return null;   // tem de ser um objeto simples
+  var fechado = dataISO(o.fechado);                                          // quando foi fechado
+  var linhas = limparContagem(o.linhas).dados;                               // as linhas passam pela mesma limpeza
+  if (!fechado || !linhas.length) return null;
+  return { nome: nomeInventario(o.nome, fechado), fechado: fechado, linhas: linhas };
+}
+
+// Texto para dentro de um PDF: converte para a tabela de caracteres do PDF (WinAnsi) e protege ( ) \.
+// O resultado só tem caracteres simples (ASCII), para as contas de posições do ficheiro baterem certo.
+function pdfTexto(s) {
+  var especiais = { 8364: 128, 8230: 133, 8211: 150, 8212: 151, 8216: 145, 8217: 146, 8220: 147, 8221: 148, 8226: 149 };   // € … – — ‘ ’ “ ” •
+  var out = "";
+  s = String(s == null ? "" : s);
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);                                             // número do carácter
+    if (tem(especiais, c)) c = especiais[c];                             // caracteres com lugar próprio no PDF
+    else if (c > 255 || c < 32 || (c >= 127 && c <= 159)) c = 63;        // o que o PDF não conhece passa a «?»
+    if (c === 40 || c === 41 || c === 92) out += "\\" + String.fromCharCode(c);   // ( ) \ levam uma barra à frente
+    else if (c > 126) out += "\\" + c.toString(8);                       // acentos vão em código octal
+    else out += String.fromCharCode(c);
+  }
+  return out;
+}
+
+// Largura aproximada de um texto na letra Helvetica, em pontos (exata para algarismos, que é o que se alinha à direita).
+function pdfLargura(s, tamanho, negrito) {
+  var w = 0;
+  s = String(s);
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charAt(i);
+    if (/[0-9]/.test(c)) w += 556;                                       // algarismos
+    else if (/[ .,:;!'|ijlt()\/-]/.test(c)) w += 285;                    // letras e sinais estreitos
+    else if (/[mwMW@%]/.test(c)) w += 860;                               // letras largas
+    else if (c !== c.toLowerCase()) w += 690;                            // maiúsculas
+    else w += 530;                                                       // o resto
+  }
+  return w * tamanho / 1000 * (negrito ? 1.06 : 1);
+}
+
+// Corta um texto para caber numa largura, acabando em «…».
+function pdfCortar(s, largura, tamanho, negrito) {
+  s = String(s == null ? "" : s);
+  if (pdfLargura(s, tamanho, negrito) <= largura) return s;
+  while (s.length > 1 && pdfLargura(s + "…", tamanho, negrito) > largura) s = s.slice(0, -1);
+  return s + "…";
+}
+
+// Cria o ficheiro PDF de um inventário (folha A4 ao alto). Devolve o texto do ficheiro.
+//   nome     nome do inventário
+//   linhas   rolos medidos
+//   quando   data ISO em que foi fechado (ou descarregado, se ainda estiver em curso)
+//   emCurso  true se o inventário ainda não foi fechado
+function pdfInventario(nome, linhas, quando, emCurso) {
+  var LARG = 595, ALT = 842, M = 40;                                     // tamanho da folha e margem, em pontos
+  var paginas = [], ops = [], y = 0;                                     // páginas, comandos da página atual e altura onde se escreve
+  function novaPagina() { ops = []; paginas.push(ops); y = ALT - M; }
+  function texto(x, yy, s, tam, negrito, direita) {                      // escreve um texto; «direita» alinha pelo lado direito
+    var xx = direita ? x - pdfLargura(s, tam, negrito) : x;
+    ops.push("BT /F" + (negrito ? 2 : 1) + " " + tam + " Tf " + xx.toFixed(2) + " " + yy.toFixed(2) + " Td (" + pdfTexto(s) + ") Tj ET");
+  }
+  function risco(yy, espessura) {                                        // linha horizontal de margem a margem
+    ops.push(espessura + " w " + M + " " + yy.toFixed(2) + " m " + (LARG - M) + " " + yy.toFixed(2) + " l S");
+  }
+  // Desenha uma tabela. colunas = [{ t: título, w: largura, d: alinhar à direita }]; filas = listas de textos.
+  function tabela(colunas, filas) {
+    var x = M;
+    colunas.forEach(function (c) { c.x = x; x += c.w; });                // posição de cada coluna
+    function cabecalho() {
+      colunas.forEach(function (c) { texto(c.d ? c.x + c.w - 2 : c.x, y, c.t, 8.5, true, c.d); });
+      y -= 5; risco(y, 0.8); y -= 13;
+    }
+    if (y < M + 70) novaPagina();                                        // não começa uma tabela mesmo no fundo da folha
+    cabecalho();
+    filas.forEach(function (f) {
+      if (y < M + 28) { novaPagina(); cabecalho(); }                     // folha cheia: continua na seguinte, com o cabeçalho
+      colunas.forEach(function (c, i) { texto(c.d ? c.x + c.w - 2 : c.x, y, pdfCortar(f[i], c.w - 6, 9, false), 9, false, c.d); });
+      y -= 14;
+    });
+    y -= 8;
+  }
+  var totais = totaisInventario(linhas);
+  var somaM = 0, somaM2 = 0, datas = [];
+  linhas.forEach(function (l) { somaM += l.seguro; somaM2 += areaDe(l.seguro, l.largura); datas.push(l.quando); });
+  datas.sort();
+  novaPagina();
+  y -= 14; texto(M, y, pdfCortar(nome, LARG - 2 * M, 16, true), 16, true);
+  y -= 18; texto(M, y, "Parcigraf · Medição de Rolo · " + (emCurso ? "inventário em curso, descarregado em " : "fechado em ") + dataLocal(quando), 9);
+  if (datas.length) { y -= 13; texto(M, y, "Rolos medidos entre " + dataLocal(datas[0]).slice(0, 10) + " e " + dataLocal(datas[datas.length - 1]).slice(0, 10) + ".", 9); }
+  y -= 18; texto(M, y, (linhas.length === 1 ? "1 rolo" : linhas.length + " rolos") + " · " + decimalCSV(somaM) + " m a registar · " + decimalCSV(somaM2) + " m²", 11, true);
+  y -= 8; risco(y, 1.2);
+  y -= 24; texto(M, y, "Totais por material, referência e largura", 11, true); y -= 18;
+  tabela([{ t: "Material", w: 180 }, { t: "Ref.", w: 85 }, { t: "Largura (mm)", w: 60, d: true }, { t: "Rolos", w: 40, d: true }, { t: "A registar (m)", w: 80, d: true }, { t: "m²", w: 70, d: true }],
+    totais.map(function (g) { return [g.material, g.ref, String(g.largura), String(g.n), decimalCSV(g.m), decimalCSV(g.m2)]; }));
+  if (y < M + 90) novaPagina();
+  y -= 10; texto(M, y, "Rolos medidos", 11, true); y -= 18;
+  tabela([{ t: "Data", w: 82 }, { t: "Material", w: 145 }, { t: "Ref.", w: 70 }, { t: "Largura (mm)", w: 58, d: true }, { t: "A registar (m)", w: 64, d: true }, { t: "Estimativa (m)", w: 60, d: true }, { t: "m²", w: 36, d: true }],
+    linhas.map(function (l) { return [dataLocal(l.quando), l.material, l.ref || "", String(l.largura), decimalCSV(l.seguro), decimalCSV(l.metros), decimalCSV(areaDe(l.seguro, l.largura))]; }));
+  paginas.forEach(function (p, i) {                                      // rodapé de cada folha
+    ops = p;
+    texto(M, M - 16, pdfCortar(nome, 330, 8, false), 8);
+    texto(LARG - M, M - 16, "Página " + (i + 1) + " de " + paginas.length, 8, false, true);
+  });
+  // Monta o ficheiro: catálogo, lista de folhas, duas letras (normal e negrito) e, por folha, a folha e o seu conteúdo.
+  var objs = [];
+  var filhos = paginas.map(function (p, i) { return (5 + 2 * i) + " 0 R"; });
+  objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objs[2] = "<< /Type /Pages /Kids [" + filhos.join(" ") + "] /Count " + paginas.length + " >>";
+  objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  paginas.forEach(function (p, i) {
+    var conteudo = p.join("\n");
+    objs[5 + 2 * i] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + LARG + " " + ALT + "] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + (6 + 2 * i) + " 0 R >>";
+    objs[6 + 2 * i] = "<< /Length " + conteudo.length + " >>\nstream\n" + conteudo + "\nendstream";
+  });
+  var out = "%PDF-1.4\n", posicoes = [];
+  for (var k = 1; k < objs.length; k++) {                                // escreve cada peça e aponta onde começa
+    posicoes[k] = out.length;
+    out += k + " 0 obj\n" + objs[k] + "\nendobj\n";
+  }
+  var indice = out.length;                                               // índice do ficheiro (onde está cada peça)
+  out += "xref\n0 " + objs.length + "\n0000000000 65535 f \n";
+  for (var j = 1; j < objs.length; j++) out += ("0000000000" + posicoes[j]).slice(-10) + " 00000 n \n";
+  out += "trailer\n<< /Size " + objs.length + " /Root 1 0 R >>\nstartxref\n" + indice + "\n%%EOF\n";
+  return out;
+}
+
+// Valida o nome de um material novo. «existentes» é a lista dos nomes que já existem.
+// Devolve { nome } (já arrumado) ou { erro: "curto" | "longo" | "repetido" }.
+function validarNomeMaterial(nome, existentes) {
+  if (typeof nome !== "string") return { erro: "curto" };                      // só texto
+  var limpo = textoSeguro(nome.replace(/\s+/g, " "), 200);                     // tira caracteres invisíveis e espaços a dobrar
+  if (limpo.length < 2) return { erro: "curto" };                              // precisa de pelo menos 2 letras
+  if (limpo.length > 40) return { erro: "longo" };                             // no máximo 40
+  var repetido = (existentes || []).some(function (n) {                        // compara sem olhar a maiúsculas
+    return String(n).toLowerCase() === limpo.toLowerCase();
+  });
+  return repetido ? { erro: "repetido" } : { nome: limpo };
+}
+
+// Lista limpa dos materiais adicionados pelo operador. Devolve { dados, ignorados }.
+function limparMateriais(lista) {
+  var dados = [], ignorados = 0, ids = {};                                     // resultado, contador e ids já vistos
+  var nomes = CONFIG.materiais.map(function (m) { return m.nome; });           // nomes que já existem de origem
+  if (!Array.isArray(lista)) return { dados: dados, ignorados: 0 };            // tem de ser uma lista
+  lista.forEach(function (m) {
+    if (typeof m !== "object" || m === null || Array.isArray(m)) { ignorados++; return; }
+    var id = typeof m.id === "string" && /^u-[a-z0-9]{1,20}$/.test(m.id) ? m.id : "";   // id criado pela ferramenta
+    var v = validarNomeMaterial(m.nome, nomes);                                // o nome passa pela mesma validação
+    if (!id || tem(ids, id) || v.erro || dados.length >= CONFIG.maxMateriais) { ignorados++; return; }
+    ids[id] = true; nomes.push(v.nome);                                        // regista para apanhar repetidos
+    dados.push({ id: id, nome: v.nome, criado: dataISO(m.criado) });           // só os campos conhecidos
+  });
+  return { dados: dados, ignorados: ignorados };
+}
+
+/* ---------- base de dados partilhada: funções puras ---------- */
+
+// Diz se o bloco CONFIG.nuvem está completo e bem formado.
+function validarConfigNuvem(n) {
+  if (typeof n !== "object" || n === null) return false;                                   // por preencher
+  if (typeof n.apiKey !== "string" || !/^[A-Za-z0-9_-]{20,80}$/.test(n.apiKey)) return false;
+  if (typeof n.baseDados !== "string" || !/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebasedatabase\.app|firebaseio\.com)$/.test(n.baseDados)) return false;   // só endereços do Firebase, sempre com https
+  if (typeof n.clienteGoogle !== "string" || !/^[0-9]{6,30}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/.test(n.clienteGoogle)) return false;             // identificador do cliente Google
+  return true;
+}
+
+// Traduz a resposta do Firebase a uma tentativa de entrada num motivo simples.
+function erroDeEntrada(codigo) {
+  var c = String(codigo == null ? "" : codigo);
+  if (/^USER_DISABLED/.test(c)) return "desativado";                                       // conta desligada na consola
+  if (/^TOO_MANY_ATTEMPTS_TRY_LATER/.test(c)) return "tentativas";                         // muitas tentativas: bloqueio temporário
+  if (/API key|API_KEY|OPERATION_NOT_ALLOWED|CONFIGURATION_NOT_FOUND|INVALID_IDP_RESPONSE|INVALID_CREDENTIAL_OR_PROVIDER_ID|UNAUTHORIZED_DOMAIN|ADMIN_ONLY_OPERATION|PROJECT_NOT_FOUND/i.test(c)) return "config";   // projeto mal configurado
+  return "outro";
+}
+
+// Descodifica texto em «base64url» (a forma em que a Google escreve o conteúdo do comprovativo de entrada).
+function deBase64Url(s) {
+  var alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  var out = "", bits = 0, n = 0;
+  s = String(s);
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (ch === "=") break;                                             // enchimento no fim
+    var v = alfabeto.indexOf(ch);
+    if (v < 0) throw new Error("base64");                              // carácter que não devia lá estar
+    bits = (bits << 6) | v; n += 6;                                    // cada carácter traz 6 bits
+    if (n >= 8) { n -= 8; out += String.fromCharCode((bits >> n) & 255); bits &= (1 << n) - 1; }
+  }
+  return out;
+}
+
+// Lê a resposta que a Google põe no endereço depois de se escolher a conta («#id_token=...&state=...»).
+// «pedido» é o que a página guardou antes de ir à Google: { nonce, estado }. Só aceita a resposta se bater certo
+// com esse pedido (assim, um comprovativo colado no endereço por outra pessoa ou outra página não serve).
+// Devolve { idToken, email } ou { erro: "cancelado" | "google" | "estado" | "formato" | "nonce" }.
+function lerRespostaGoogle(hash, pedido) {
+  var p = { id_token: "", state: "", error: "" };
+  String(hash == null ? "" : hash).replace(/^#/, "").split("&").forEach(function (par) {
+    var i = par.indexOf("="), chave = i > 0 ? par.slice(0, i) : "";
+    if (chave !== "id_token" && chave !== "state" && chave !== "error") return;   // só interessam estes três
+    try { p[chave] = decodeURIComponent(par.slice(i + 1)); } catch (e) { p[chave] = ""; }
+  });
+  if (p.error) return { erro: p.error === "access_denied" ? "cancelado" : "google" };
+  if (!pedido || typeof pedido.estado !== "string" || pedido.estado.length < 16 || p.state !== pedido.estado) return { erro: "estado" };
+  if (!p.id_token || p.id_token.length > 4096) return { erro: "formato" };
+  var partes = p.id_token.split(".");
+  if (partes.length !== 3) return { erro: "formato" };
+  var corpo;
+  try { corpo = JSON.parse(deBase64Url(partes[1])); } catch (e) { return { erro: "formato" }; }
+  if (typeof corpo !== "object" || corpo === null) return { erro: "formato" };
+  if (typeof pedido.nonce !== "string" || pedido.nonce.length < 16 || corpo.nonce !== pedido.nonce) return { erro: "nonce" };
+  return { idToken: p.id_token, email: textoSeguro(typeof corpo.email === "string" ? corpo.email : "", 120) };
+}
+
+// Lista de coisas com «id» -> objeto { id: coisa }.
+function paraMapa(lista) {
+  var mapa = {};
+  (Array.isArray(lista) ? lista : []).forEach(function (x) {
+    if (x && typeof x.id === "string" && x.id && !/^(__proto__|constructor|prototype)$/.test(x.id)) mapa[x.id] = x;
+  });
+  return mapa;
+}
+
+// Objeto { chave: coisa } vindo da base de dados -> lista de coisas, cada uma com «id» igual à sua chave.
+function listaDeMapa(o) {
+  if (Array.isArray(o)) return o.filter(function (x) { return x && typeof x === "object"; });   // a base de dados pode devolver listas
+  if (typeof o !== "object" || o === null) return [];
+  return Object.keys(o).map(function (k) {
+    var x = o[k];
+    if (typeof x !== "object" || x === null || Array.isArray(x)) return null;               // não é uma coisa válida
+    var copia = {};
+    Object.keys(x).forEach(function (c) { copia[c] = x[c]; });
+    copia.id = k;                                                                           // a chave manda sobre o que vier escrito dentro
+    return copia;
+  }).filter(function (x) { return x !== null; });
+}
+
+// Limpa tudo o que vem da base partilhada, com as mesmas regras de uma cópia de segurança.
+// Devolve { calibracoes, materiais (lista), contagem (lista, todas com id), anterior, versao }.
+function limparNuvem(raw) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) raw = {};              // base vazia
+  var ant = raw.anterior;
+  if (ant && typeof ant === "object" && !Array.isArray(ant) && ant.linhas && !Array.isArray(ant.linhas)) {
+    var c = {};
+    Object.keys(ant).forEach(function (k) { c[k] = ant[k]; });
+    c.linhas = listaDeMapa(ant.linhas);                                                     // as linhas podem vir como objeto em vez de lista
+    ant = c;
+  }
+  return {
+    calibracoes: limparCalibracoes(raw.calibracoes).dados,
+    materiais: limparMateriais(listaDeMapa(raw.materiais)).dados,
+    contagem: limparContagem(listaDeMapa(raw.inventario)).dados.filter(function (l) { return !!l.id; }),
+    anterior: limparInventarioAnterior(ant),
+    versao: typeof raw.versao === "string" ? raw.versao.slice(0, 64) : ""
+  };
+}
+
+// Aplica um conjunto de alterações ao estado em memória. Cada alteração é «caminho: valor» (null apaga).
+// Caminhos aceites: "calibracoes", "calibracoes/<chave>", "materiais", "materiais/<id>", "inventario", "inventario/<id>" e "anterior".
+function aplicarAlteracoes(estado, alt) {
+  Object.keys(alt).forEach(function (caminho) {
+    var p = caminho.indexOf("/");
+    var ramo = p < 0 ? caminho : caminho.slice(0, p), chave = p < 0 ? "" : caminho.slice(p + 1), valor = alt[caminho];
+    if (ramo === "anterior" && !chave) { estado.anterior = valor || null; return; }
+    if (ramo !== "calibracoes" && ramo !== "materiais" && ramo !== "inventario") return;     // ramo desconhecido: ignora
+    if (!chave) { estado[ramo] = valor && typeof valor === "object" && !Array.isArray(valor) ? valor : {}; return; }   // o ramo inteiro
+    if (/^(__proto__|constructor|prototype)$/.test(chave) || chave.indexOf("/") >= 0) return;   // chaves perigosas ou com mais níveis
+    if (valor === null || valor === undefined) delete estado[ramo][chave]; else estado[ramo][chave] = valor;
+  });
+  return estado;
+}
+
+// Lê o texto de uma cópia de segurança. Nunca executa nada do ficheiro: só lê dados.
+// Devolve { calibracoes, contagem, materiais, anterior, ignorados } ou { erro: "grande" | "json" | "formato" | "versao" }.
+function validarCopia(texto) {
+  if (typeof texto !== "string") return { erro: "formato" };                   // tem de ser texto
+  if (texto.length > CONFIG.maxBytesCopia) return { erro: "grande" };          // mais de 1 MB: rejeitado
+  var dados;
+  try { dados = JSON.parse(texto); } catch (e) { return { erro: "json" }; }    // não é JSON válido
+  if (typeof dados !== "object" || dados === null || Array.isArray(dados)) return { erro: "formato" };
+  if (dados.versao !== 1) return { erro: "versao" };                           // só conhecemos a versão 1
+  var cal = limparCalibracoes(dados.calibracoes);                              // limpa as calibrações
+  var cont = limparContagem(dados.contagem);                                   // limpa a contagem
+  var mat = limparMateriais(dados.materiais);                                  // limpa os materiais adicionados (as cópias antigas não os têm)
+  var anterior = limparInventarioAnterior(dados.anterior);                     // último inventário fechado (pode não existir)
+  return { calibracoes: cal.dados, contagem: cont.dados, materiais: mat.dados, anterior: anterior, ignorados: cal.ignorados + cont.ignorados + mat.ignorados };
+}
+</script>
+
+<script>
+"use strict";
+/* ==========================================================================
+   INTERFACE — liga os campos da página às funções de cálculo.
+   Regra de segurança: o texto do operador só entra na página por textContent.
+   ========================================================================== */
+(function () {
+  // Nomes das três «gavetas» onde o navegador guarda os dados deste aparelho.
+  var CH_CAL = "parcigraf.rolo.calibracoes.v1";
+  var CH_CONT = "parcigraf.rolo.contagem.v1";
+  var CH_PREF = "parcigraf.rolo.preferencias.v1";
+  var CH_ANT = "parcigraf.rolo.inventario-anterior.v1";     // último inventário fechado
+  var CH_MAT = "parcigraf.rolo.materiais.v1";               // materiais adicionados
+  var CH_SESSAO = "parcigraf.rolo.sessao.v1";               // sessão da base partilhada (para não pedir a conta de cada vez)
+  var CH_ENTRADA = "parcigraf.rolo.entrada.v1";             // pedido de entrada em curso (só dura enquanto o separador estiver aberto)
+  var ENDERECO_GOOGLE = "https://accounts.google.com/o/oauth2/v2/auth";   // página da Google onde se escolhe a conta
+  var CH_MIGRADO = "parcigraf.rolo.migrado.v1";             // marca: os dados antigos deste aparelho já foram enviados
+  // Valores do botão «Ver exemplo». Nunca são guardados.
+  var EXEMPLO = { modo: "nova", medidaNova: "diametro", L0: 50, C0: 137 * Math.PI, t_um: null, tubo: 88, quando: null };   // rolo novo com Ø 137 mm
+  var EXEMPLO_MEDIDA = "115";                               // diâmetro do rolo do exemplo, em mm
+  var NUVEM = validarConfigNuvem(CONFIG.nuvem) ? CONFIG.nuvem : null;   // base partilhada configurada? se não, a página trabalha só neste aparelho
+  var ONDE = NUVEM ? "na base partilhada" : "neste aparelho";
+  var MSG_FALHA = NUVEM ? "Não foi possível gravar. Confirma a ligação à internet e tenta outra vez." : "Este navegador não deixou guardar. Exporta a cópia de segurança antes de fechar a página.";
+  var MSG_ALGARISMOS = ": escreve só algarismos, com vírgula ou ponto nas décimas e sem separador de milhares.";
+
+  // Atalho para ir buscar um elemento da página pelo seu id.
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- armazenamento local (pode falhar: modo privado, quota, file://) ----------
+  function ler(chave) {
+    try { var v = localStorage.getItem(chave); return v ? JSON.parse(v) : null; }   // lê e converte de texto
+    catch (e) { return null; }                                                      // se falhar, é como se não houvesse nada
+  }
+  function gravar(chave, valor) {
+    try { localStorage.setItem(chave, JSON.stringify(valor)); return true; }        // converte em texto e guarda
+    catch (e) { return false; }                                                     // devolve false para se poder avisar
+  }
+
+  // Dados em memória. «estado» tem a forma completa (igual à da base partilhada); as quatro variáveis seguintes são tiradas dele.
+  // Tudo o que vem de fora (aparelho ou base partilhada) passa pela mesma limpeza que uma importação.
+  var estado = { calibracoes: {}, materiais: {}, inventario: {}, anterior: null };
+  var calibracoes = {};         // dados do rolo novo, por material ou por referência
+  var contagem = [];            // rolos do inventário em curso, do mais antigo para o mais recente
+  var inventarioAnterior = null;   // último inventário fechado, ou null
+  var materiaisProprios = [];   // materiais adicionados pelo operador
+  var contadorId = 0;
+  // Identificador novo e único (letras minúsculas e números).
+  function novoId(prefixo) {
+    contadorId++;
+    return prefixo + Date.now().toString(36) + contadorId.toString(36) + Math.floor(Math.random() * 46656).toString(36);
+  }
+  // Tira as quatro variáveis de trabalho a partir do «estado».
+  function derivar() {
+    function ordenar(lista, campo) {
+      return lista.sort(function (a, b) {
+        var x = a[campo] || "", y = b[campo] || "";
+        return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      });
+    }
+    calibracoes = estado.calibracoes;
+    materiaisProprios = ordenar(Object.keys(estado.materiais).map(function (k) { return estado.materiais[k]; }), "criado");
+    contagem = ordenar(Object.keys(estado.inventario).map(function (k) { return estado.inventario[k]; }), "quando");
+    inventarioAnterior = estado.anterior;
+  }
+  // Modo «só neste aparelho»: lê e grava no armazenamento do navegador.
+  function lerLocal() {
+    var linhas = limparContagem(ler(CH_CONT)).dados;
+    linhas.forEach(function (l) { if (!l.id) l.id = novoId("l"); });         // as linhas antigas ganham identificador
+    return { calibracoes: limparCalibracoes(ler(CH_CAL)).dados, materiais: limparMateriais(ler(CH_MAT)).dados, contagem: linhas, anterior: limparInventarioAnterior(ler(CH_ANT)) };
+  }
+  function carregarLocal() {
+    var d = lerLocal();
+    estado = { calibracoes: d.calibracoes, materiais: paraMapa(d.materiais), inventario: paraMapa(d.contagem), anterior: d.anterior };
+    derivar();
+  }
+  function persistirLocal() {
+    return gravar(CH_CAL, calibracoes) && gravar(CH_CONT, contagem) && gravar(CH_MAT, materiaisProprios) && gravar(CH_ANT, inventarioAnterior);
+  }
+
+  // ---------- base partilhada (Firebase) ----------
+  // Tudo passa por «pedir», o único sítio da página que fala com a internet. Os endereços são fixos e a
+  // política de segurança (no topo do ficheiro) só deixa ligar aos servidores do Firebase.
+  var sessao = null;            // { idToken, refreshToken, expira, email } depois de entrar com a conta Google
+  var versaoVista = "";         // marca da última versão dos dados que este aparelho leu
+  var ligado = true;            // false quando o último pedido falhou por falta de rede
+  function pedir(url, metodo, corpo, tipo) {
+    var travao = new AbortController();
+    var relogio = setTimeout(function () { travao.abort(); }, 15000);        // desiste ao fim de 15 segundos
+    var opcoes = { method: metodo, signal: travao.signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" };
+    if (corpo !== undefined) {
+      opcoes.headers = { "Content-Type": tipo || "application/json" };
+      opcoes.body = typeof corpo === "string" ? corpo : JSON.stringify(corpo);
+    }
+    return fetch(url, opcoes).then(function (r) {
+      return r.text().then(function (txt) {
+        var dados = null;
+        try { dados = txt ? JSON.parse(txt) : null; } catch (e) { dados = null; }   // a resposta é só lida como dados
+        return { ok: r.ok, estado: r.status, dados: dados };
+      });
+    }).catch(function () { return { ok: false, estado: 0, dados: null }; })   // estado 0 = sem rede
+      .then(function (res) { clearTimeout(relogio); return res; });
+  }
+  function guardarSessao(idToken, refreshToken, segundos, email) {
+    var mail = textoSeguro(typeof email === "string" ? email : "", 120) || (sessao && sessao.email) || "";
+    sessao = { idToken: idToken, refreshToken: refreshToken, expira: Date.now() + (Number(segundos) > 0 ? Number(segundos) : 3600) * 1000, email: mail };
+    gravar(CH_SESSAO, { refreshToken: refreshToken, email: mail });           // só a chave de renovação e o email ficam no aparelho; nenhuma palavra-passe passa pela página
+  }
+  function esquecerSessao() {
+    sessao = null;
+    try { localStorage.removeItem(CH_SESSAO); } catch (e) { /* sem armazenamento: nada a apagar */ }
+  }
+  // Número ao acaso, comprido, para identificar o pedido de entrada.
+  function aoAcaso() {
+    var b = new Uint8Array(16);
+    crypto.getRandomValues(b);
+    return Array.prototype.map.call(b, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+  }
+  function enderecoDaPagina() { return location.origin + location.pathname; }   // tem de ser igual ao que está autorizado na consola da Google
+  // 1.º passo da entrada: manda o browser à página da Google, onde a pessoa escolhe a conta. A palavra-passe
+  // da conta só é escrita lá, nunca nesta página. A Google devolve o browser a esta página com um comprovativo.
+  function irParaGoogle() {
+    var pedido = { nonce: aoAcaso(), estado: aoAcaso() };
+    try { sessionStorage.setItem(CH_ENTRADA, JSON.stringify(pedido)); }
+    catch (e) { mostrarLista($("porta-msg"), ["Este navegador não deixa guardar o pedido de entrada (janela privada?). Abre a página numa janela normal."]); return; }
+    location.assign(ENDERECO_GOOGLE + "?client_id=" + encodeURIComponent(NUVEM.clienteGoogle) + "&redirect_uri=" + encodeURIComponent(enderecoDaPagina()) +
+      "&response_type=id_token&scope=" + encodeURIComponent("openid email") + "&nonce=" + pedido.nonce + "&state=" + pedido.estado + "&prompt=select_account");
+  }
+  // 2.º passo: troca o comprovativo da Google por uma sessão no Firebase. Devolve "ok", "rede" ou o motivo dado por erroDeEntrada.
+  function trocarPorSessao(comprovativo) {
+    var url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=" + encodeURIComponent(NUVEM.apiKey);
+    var corpo = { postBody: "id_token=" + encodeURIComponent(comprovativo) + "&providerId=google.com", requestUri: enderecoDaPagina(), returnSecureToken: true };
+    return pedir(url, "POST", corpo).then(function (res) {
+      if (res.ok && res.dados && typeof res.dados.idToken === "string" && typeof res.dados.refreshToken === "string") {
+        guardarSessao(res.dados.idToken, res.dados.refreshToken, res.dados.expiresIn, res.dados.email);
+        return "ok";
+      }
+      if (res.estado === 0) return "rede";
+      return erroDeEntrada(res.dados && res.dados.error && res.dados.error.message);
+    });
+  }
+  // Renova a sessão (o Firebase dá sessões de 1 hora). Devolve "ok", "rede" ou "terminou".
+  function renovar() {
+    if (!sessao || !sessao.refreshToken) return Promise.resolve("terminou");
+    var url = "https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(NUVEM.apiKey);
+    var corpo = "grant_type=refresh_token&refresh_token=" + encodeURIComponent(sessao.refreshToken);
+    return pedir(url, "POST", corpo, "application/x-www-form-urlencoded").then(function (res) {
+      if (res.ok && res.dados && typeof res.dados.id_token === "string") {
+        guardarSessao(res.dados.id_token, typeof res.dados.refresh_token === "string" ? res.dados.refresh_token : sessao.refreshToken, res.dados.expires_in);
+        return "ok";
+      }
+      return res.estado === 0 ? "rede" : "terminou";
+    });
+  }
+  // Pedido à base de dados, já com a sessão válida. caminho: "" (tudo) ou "/versao".
+  function pedirDados(metodo, caminho, corpo) {
+    var antes = sessao && sessao.idToken && sessao.expira - Date.now() > 300000 ? Promise.resolve("ok") : renovar();   // renova 5 minutos antes de acabar
+    return antes.then(function (r) {
+      if (r === "rede") return { ok: false, estado: 0, dados: null };
+      if (r !== "ok") return { ok: false, estado: 401, dados: null };
+      return pedir(NUVEM.baseDados + "/rolo" + caminho + ".json?auth=" + encodeURIComponent(sessao.idToken), metodo, corpo);
+    });
+  }
+  // Lê tudo da base partilhada para a memória. Devolve "ok", "rede", "sessao" ou "erro".
+  function carregarNuvem() {
+    return pedirDados("GET", "").then(function (res) {
+      if (!res.ok) return res.estado === 0 ? "rede" : res.estado === 401 || res.estado === 403 ? "sessao" : "erro";
+      var d = limparNuvem(res.dados);                                         // nada entra sem passar pela limpeza
+      estado = { calibracoes: d.calibracoes, materiais: paraMapa(d.materiais), inventario: paraMapa(d.contagem), anterior: d.anterior };
+      versaoVista = d.versao;
+      derivar();
+      return "ok";
+    });
+  }
+  // Guarda um conjunto de alterações ({ caminho: valor }, null apaga). Devolve uma promessa com:
+  //   "ok"     ficou guardado;
+  //   "aviso"  (só no modo local) ficou em memória, mas o navegador não deixou guardar no aparelho;
+  //   "falha"  (só na base partilhada) não gravou e nada mudou.
+  function guardar(alt) {
+    if (!NUVEM) {
+      aplicarAlteracoes(estado, alt); derivar();
+      return Promise.resolve(persistirLocal() ? "ok" : "aviso");
+    }
+    var corpo = {}, marca = novoId("v");
+    Object.keys(alt).forEach(function (k) { corpo[k] = alt[k]; });
+    corpo.versao = marca;                                                     // cada gravação muda a marca, para os outros aparelhos saberem que há novidades
+    return pedirDados("PATCH", "", corpo).then(function (res) {
+      if (!res.ok) {
+        if (res.estado === 0) mostrarLigacao(false);
+        if (res.estado === 401 || res.estado === 403) sessaoTerminou();
+        return "falha";
+      }
+      aplicarAlteracoes(estado, alt); derivar();
+      versaoVista = marca;
+      mostrarLigacao(true);
+      return "ok";
+    });
+  }
+  function aviso(r) { return r === "aviso" ? " " + MSG_FALHA : ""; }          // frase extra quando o aparelho não deixou guardar
+  var materialId = CONFIG.materiais[0].id;                  // material escolhido neste momento
+  var modoExemplo = false;      // true enquanto o exemplo está à vista
+  var aEditar = false;          // true depois de carregar em «Alterar» nos dados do rolo novo
+  var formSujo = false;         // true quando o operador já escreveu no formulário dos dados do rolo novo e ainda não guardou
+  var c0Mostrado = "";          // texto que o formulário pôs no campo do rolo novo (para saber se o operador lhe mexeu)
+  var c0Guardado = null;        // volta do rolo novo que está guardada, com todas as casas (evita erros de arredondamento)
+  var ultimo = null;            // último resultado válido (para «Juntar ao inventário»)
+  var copiaPendente = null;     // cópia de segurança lida e à espera de «juntar» ou «substituir»
+
+  // ---------- formatos de números (português de Portugal) ----------
+  var CASAS = CONFIG.casasDecimais;
+  var fmtM = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: CASAS, maximumFractionDigits: CASAS });   // metros e m²
+  var fmt0 = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 0 });                                     // inteiros
+  var fmt1 = new Intl.NumberFormat("pt-PT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });           // Ø do tubo
+  var fmtN = new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 2 });                                     // outros valores
+  // Número para pôr dentro de um campo: vírgula decimal e sem zeros a mais no fim.
+  function paraCampo(x, casas) {
+    if (!(x > 0)) return "";                                                // sem valor: campo vazio
+    return String(Number(x.toFixed(casas))).replace(".", ",");
+  }
+  // Data curta «08/10/2026» a partir de uma data ISO.
+  function dataCurta(iso) {
+    var s = dataLocal(iso);                                                 // «2026-10-08 14:32»
+    return s ? s.slice(8, 10) + "/" + s.slice(5, 7) + "/" + s.slice(0, 4) : "";
+  }
+  // Troca null/undefined por null (para guardar sempre um valor limpo).
+  function ouNulo(v) { return v === null || v === undefined ? null : v; }
+  // Escreve uma lista de frases numa caixa, um parágrafo por frase, sempre como texto.
+  function mostrarLista(caixa, lista) {
+    caixa.textContent = "";
+    lista.forEach(function (txt) { var p = document.createElement("p"); p.textContent = txt; caixa.appendChild(p); });
+  }
+
+  // ---------- o que está escolhido no formulário ----------
+  // Lista completa: os materiais de origem, depois os adicionados neste aparelho, e «Outro material» no fim.
+  function todosMateriais() {
+    var origem = CONFIG.materiais.filter(function (m) { return m.id !== "outro"; });
+    var outro = CONFIG.materiais.filter(function (m) { return m.id === "outro"; });
+    var proprios = materiaisProprios.map(function (m) {                              // os adicionados têm largura livre e tudo por medir
+      return { id: m.id, nome: m.nome, larguras: null, tuboDiametroMm: null, metrosRoloNovo: null, proprio: true };
+    });
+    return origem.concat(proprios, outro);
+  }
+  function materialAtual() {
+    var lista = todosMateriais();
+    return lista.filter(function (m) { return m.id === materialId; })[0] || lista[0];   // se o escolhido já não existir, fica o primeiro
+  }
+  // A largura é livre quando o material não tem lista ou quando se escolhe «Outra largura».
+  function larguraLivre() { return $("largura").hidden || $("largura").value === "livre"; }
+  function larguraAtual() {
+    if (!larguraLivre()) return Number($("largura").value);                          // valor da lista
+    var v = numero($("largura-livre").value);                                        // valor escrito
+    return noIntervalo(v, "largura") ? v : NaN;
+  }
+  function refAtual() { return normalizarRef($("ref").value); }
+  // Há materiais em que a referência é obrigatória (cada referência tem a sua espessura).
+  function refEmFalta() { return !modoExemplo && materialAtual().refObrigatoria === true && !refAtual(); }
+  // Chave dos dados do rolo novo: a referência normalizada, se existir; senão, o material.
+  function chaveAtual() {
+    var ref = refAtual();
+    return ref ? "ref:" + ref : "mat:" + materialAtual().id;
+  }
+  function registoAtual() {
+    var k = chaveAtual();
+    return tem(calibracoes, k) ? calibracoes[k] : null;
+  }
+  // Tubo em vigor: 1.º o guardado nestes dados, 2.º o guardado para o material, 3.º o do CONFIG.
+  function tuboEfetivo() {
+    var reg = registoAtual(), m = materialAtual();
+    if (reg && reg.tubo > 0) return { valor: reg.tubo, proprio: true, origem: "medido aqui", quando: reg.tuboQuando };
+    var kM = "mat:" + m.id;
+    if (tem(calibracoes, kM) && calibracoes[kM].tubo > 0) return { valor: calibracoes[kM].tubo, proprio: false, origem: "medido para este material", quando: calibracoes[kM].tuboQuando };
+    if (m.tuboDiametroMm > 0) return { valor: m.tuboDiametroMm, proprio: false, origem: "valor de origem desta ferramenta", quando: null };
+    return null;                                                                     // por medir
+  }
+  // Dados do rolo novo em vigor. As contas usam sempre o que está GUARDADO, nunca o que está a ser escrito.
+  function calGuardada() {
+    if (modoExemplo) return EXEMPLO;
+    var reg = registoAtual(), ef = tuboEfetivo();
+    return {
+      modo: reg && reg.modo === "espessura" ? "espessura" : "nova",
+      L0: reg ? reg.L0 : null, C0: reg ? reg.C0 : null, t_um: reg ? reg.t_um : null,
+      tubo: ef ? ef.valor : null,
+      quando: reg ? reg.quando : null
+    };
+  }
+  function calCompleta(cal) {
+    if (!cal || !(cal.tubo > 0)) return false;                              // falta o tubo
+    return cal.modo === "espessura" ? cal.t_um > 0 : (cal.L0 > 0 && cal.C0 > 0);
+  }
+  // O que ainda falta preencher, em palavras.
+  function oQueFalta(cal) {
+    var falta = [];
+    if (!(cal.tubo > 0)) falta.push("o diâmetro do tubo");
+    if (cal.modo === "espessura") { if (!(cal.t_um > 0)) falta.push("a espessura"); }
+    else {
+      if (!(cal.L0 > 0)) falta.push("os metros do rolo novo");
+      if (!(cal.C0 > 0)) falta.push("a medida do rolo novo");
+    }
+    return falta;
+  }
+  // Frases do resumo dos dados guardados.
+  function textoTubo(cal) {
+    return cal.tubo > 0 ? "Tubo: Ø " + fmt1.format(cal.tubo) + " mm, de fora a fora" : "Tubo: por medir";
+  }
+  function textoRolo(cal) {
+    if (cal.modo === "espessura") {
+      if (!(cal.t_um > 0)) return "Espessura: por preencher";
+      return "Espessura da ficha técnica: " + fmtN.format(cal.t_um) + " µm" + (cal.L0 > 0 ? " (rolo novo de " + fmtN.format(cal.L0) + " m)" : "");
+    }
+    if (!(cal.L0 > 0) || !(cal.C0 > 0)) return "Rolo novo: por medir";
+    var medida = "diâmetro " + fmtN.format(cal.C0 / Math.PI);          // guarda-se a volta, mostra-se sempre o diâmetro
+    return "Rolo novo: " + fmtN.format(cal.L0) + " m, " + medida + " mm";
+  }
+  // Frase curta, junto ao resultado, a dizer com que dados as contas foram feitas.
+  function textoContas(cal) {
+    var tubo = "tubo Ø " + fmt1.format(cal.tubo) + " mm";
+    if (cal.modo === "espessura") return "Contas feitas com a espessura da ficha técnica (" + fmtN.format(cal.t_um) + " µm) e " + tubo + ".";
+    var medida = "diâmetro " + fmtN.format(cal.C0 / Math.PI);          // guarda-se a volta, mostra-se sempre o diâmetro
+    return "Contas feitas com um rolo novo de " + fmtN.format(cal.L0) + " m (" + medida + " mm) e " + tubo + ".";
+  }
+  // Para que material ou referência valem os dados.
+  function textoAlvo() {
+    var ref = refAtual();
+    return ref ? "Estes dados valem para a referência " + ref + "." : "Estes dados valem para todos os rolos de «" + materialAtual().nome + "» sem referência escrita.";
+  }
+
+  // ---------- preencher as listas ----------
+  // Enche a lista de materiais. A última opção serve para adicionar um material novo.
+  function preencherMateriais() {
+    var sel = $("material");
+    sel.textContent = "";                                     // esvazia a lista
+    todosMateriais().forEach(function (m) {
+      var o = document.createElement("option");               // uma opção por material
+      o.value = m.id; o.textContent = m.nome;
+      sel.appendChild(o);
+    });
+    var novo = document.createElement("option");
+    novo.value = "__novo"; novo.textContent = "+ Adicionar material…";
+    sel.appendChild(novo);
+    materialId = materialAtual().id;                          // garante que o escolhido existe mesmo
+    sel.value = materialId;
+  }
+  function preencherLarguras() {
+    var m = materialAtual(), sel = $("largura");
+    sel.textContent = "";                                     // esvazia a lista
+    var lista = Array.isArray(m.larguras) ? m.larguras : [];
+    lista.forEach(function (w) {
+      var o = document.createElement("option");
+      o.value = String(w); o.textContent = fmt0.format(w) + " mm";
+      sel.appendChild(o);
+    });
+    if (lista.length) {                                       // nas listas há sempre a saída «Outra largura»
+      var outra = document.createElement("option");
+      outra.value = "livre"; outra.textContent = "Outra largura…";
+      sel.appendChild(outra);
+    }
+    sel.hidden = lista.length === 0;                          // sem lista, só a caixa livre
+    mostrarCaixaLargura();
+  }
+  function mostrarCaixaLargura() { $("largura-livre-caixa").hidden = !larguraLivre(); }
+
+  // ---------- desenho do corte do rolo (SVG) ----------
+  var NS = "http://www.w3.org/2000/svg";
+  var fDesenhado = 0, animacao = null;
+  var poucoMovimento = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function circulo(svg, r, classe) {
+    var e = document.createElementNS(NS, "circle");           // cria um círculo no centro do desenho
+    e.setAttribute("cx", "120"); e.setAttribute("cy", "120");
+    e.setAttribute("r", String(Math.max(0, r)));
+    e.setAttribute("class", classe);
+    svg.appendChild(e);
+  }
+  // f = fração de um rolo novo; cal = dados do rolo novo; C = volta medida (usada quando não se sabe a fração).
+  function desenhar(f, cal, C) {
+    var svg = $("corte");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);   // apaga o desenho anterior
+    var rc = (cal && cal.tubo > 0 ? cal.tubo : 76) / 2;       // raio do tubo (76 mm serve só para o desenho, nunca para contas)
+    var C0 = voltaRoloNovo(cal);                              // volta de um rolo novo, se soubermos
+    var temNovo = C0 > 0 && C0 / (2 * Math.PI) > rc;
+    var R = temNovo ? C0 / (2 * Math.PI) : rc * 1.7;          // raio do rolo novo (ou um tamanho de enfeite)
+    var r = rc;                                               // raio do material que resta
+    if (isFinite(f)) {
+      var ff = Math.max(0, Math.min(1.1, f));
+      r = Math.sqrt(rc * rc + ff * (R * R - rc * rc));        // conserva a proporção de ÁREA: r² = rc² + f × (R² − rc²)
+    } else if (C > 0) {
+      r = Math.max(rc, C / (2 * Math.PI));                    // sem fração conhecida, desenha o tamanho real
+    }
+    var esc = 108 / Math.max(R, r);                           // escala para caber no quadrado
+    if (temNovo) circulo(svg, R * esc, "fantasma");           // círculo tracejado = rolo novo
+    if (r > rc) {
+      circulo(svg, r * esc, "material");                      // material que resta
+      var n = Math.round(Math.min(18, (r - rc) * esc / 4));   // número de anéis finos
+      for (var k = 1; k <= n; k++) circulo(svg, (rc + (r - rc) * k / (n + 1)) * esc, "anel");
+    }
+    circulo(svg, rc * esc, "tubo");                           // tubo de cartão
+    circulo(svg, rc * esc * 0.86, "furo");                    // furo do tubo
+  }
+  function animarPara(f, cal, C) {
+    if (animacao) cancelAnimationFrame(animacao);             // pára a animação anterior
+    if (!isFinite(f)) { fDesenhado = 0; desenhar(f, cal, C); return; }   // sem fração: desenha de uma vez
+    var alvo = f, inicio = fDesenhado, t0 = null;
+    if (poucoMovimento || Math.abs(alvo - inicio) < 0.002) { fDesenhado = alvo; desenhar(alvo, cal, C); return; }
+    function passo(ts) {
+      if (t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / 320), e = 1 - Math.pow(1 - p, 3);   // 320 ms, a abrandar no fim
+      fDesenhado = inicio + (alvo - inicio) * e;
+      desenhar(fDesenhado, cal, C);
+      if (p < 1) animacao = requestAnimationFrame(passo);
+    }
+    animacao = requestAnimationFrame(passo);
+  }
+
+  // ---------- dados do rolo novo: mostrar ----------
+  // Ajusta o formulário ao que está escolhido (rolo novo ou espessura da ficha técnica).
+  function ajustarForm() {
+    $("dados").setAttribute("data-cal", $("cal-espessura").checked ? "espessura" : "nova");
+  }
+  // Põe no formulário os dados guardados, prontos a corrigir.
+  function preencherForm() {
+    var reg = registoAtual(), ef = tuboEfetivo(), m = materialAtual();
+    var esp = !!reg && reg.modo === "espessura";
+    $("cal-espessura").checked = esp;
+    $("sem-rolo").open = esp;                                               // a alternativa só aparece aberta se estiver em uso
+    $("cal-tubo").value = ef ? paraCampo(ef.valor, 1) : "";
+    $("cal-L0").value = reg && reg.L0 > 0 ? paraCampo(reg.L0, 2) : (m.metrosRoloNovo > 0 ? paraCampo(m.metrosRoloNovo, 2) : "");
+    c0Guardado = reg && reg.C0 > 0 ? reg.C0 : null;
+    c0Mostrado = c0Guardado ? paraCampo(c0Guardado / Math.PI, 2) : "";   // mostra-se o diâmetro
+    $("cal-C0").value = c0Mostrado;
+    $("cal-t").value = reg && reg.t_um > 0 ? paraCampo(reg.t_um, 1) : "";
+    $("tubo-origem").textContent = ef ? "Valor atual: " + ef.origem + (ef.quando ? " em " + dataCurta(ef.quando) : "") + "." : "De fora a fora, com 1 casa decimal.";
+    $("dados-alvo").textContent = textoAlvo();
+    $("cancelar-dados").hidden = !calCompleta(calGuardada());               // só há para onde voltar se já houver dados completos
+    mostrarLista($("cal-erros"), []);
+    formSujo = false;                                                       // o formulário está igual ao que está guardado
+    ajustarForm();
+  }
+  // Mostra o painel no estado certo: A) falta a referência, B) resumo protegido, C) formulário.
+  function mostrarDados() {
+    var cal = calGuardada(), completa = calCompleta(cal), bloqueado = refEmFalta();
+    var editar = !bloqueado && !modoExemplo && (aEditar || !completa);
+    $("dados-bloqueio").hidden = !bloqueado;
+    $("dados-resumo").hidden = bloqueado || editar;
+    $("dados-form").hidden = !editar;
+    var estado = $("cal-estado");
+    estado.className = "estado";
+    if (modoExemplo) estado.textContent = "exemplo";
+    else if (bloqueado) estado.textContent = "falta a referência";
+    else if (completa) { estado.textContent = "guardados" + (cal.quando ? " em " + dataCurta(cal.quando) : ""); estado.className = "estado feita"; }
+    else estado.textContent = "por preencher";
+    if (!$("dados-resumo").hidden) {
+      $("res-tubo").textContent = textoTubo(cal);
+      $("res-rolo").textContent = textoRolo(cal);
+      $("res-nota").textContent = modoExemplo ? "Valores de exemplo. Não estão guardados." : "Guardado " + ONDE + ". " + textoAlvo() + " Se houver um engano, carrega em «Alterar».";
+      $("res-acoes").hidden = modoExemplo;
+    }
+    if (editar) preencherForm();
+    $("cal-msg").textContent = "";
+    if (!modoExemplo && !completa) $("dados").open = true;                  // abre sozinho quando falta alguma coisa
+  }
+
+  // ---------- dados do rolo novo: guardar ----------
+  // Lê um campo do formulário. Devolve: número (válido), null (vazio) ou undefined (inválido, com a frase em «erros»).
+  function lerCampo(id, campo, emDiametro, erros) {
+    var txt = $(id).value;
+    if (txt.trim() === "") return null;                                     // vazio
+    var n = numero(txt);                                                    // mesma função de leitura para todos os números
+    var nome = emDiametro ? CONFIG.limites[campo].nome.replace("Volta", "Diâmetro") : CONFIG.limites[campo].nome;
+    if (!isFinite(n)) { erros.push(nome + MSG_ALGARISMOS); return undefined; }
+    var v = emDiametro ? n * Math.PI : n;                                   // diâmetro -> volta
+    if (!noIntervalo(v, campo)) {
+      // engano típico: escrever centímetros num campo que pede milímetros
+      var emCm = (campo === "C0" || campo === "tubo") && v < CONFIG.limites[campo].min && noIntervalo(v * 10, campo);
+      erros.push(emCm ? nome + ": parece que escreveste em centímetros. A medida é em milímetros: " + fmtN.format(n) + " cm são " + fmtN.format(n * 10) + " mm." : mensagemIntervalo(campo, emDiametro));
+      return undefined;
+    }
+    return v;
+  }
+  // Corre ao carregar em «Guardar». Só guarda se tudo o que está escrito for válido.
+  function guardarDados() {
+    if (modoExemplo || refEmFalta()) return;
+    var k = chaveAtual(), ant = registoAtual() || {}, ef = tuboEfetivo(), erros = [];
+    var esp = $("cal-espessura").checked;
+    var emDiam = true;                                                      // o rolo novo mede-se sempre pelo diâmetro
+    var tubo = lerCampo("cal-tubo", "tubo", false, erros);
+    var L0 = lerCampo("cal-L0", "L0", false, erros);
+    var naoMexeu = c0Guardado && $("cal-C0").value === c0Mostrado;                    // o rolo novo está como estava guardado
+    var C0 = esp || naoMexeu ? ouNulo(ant.C0) : lerCampo("cal-C0", "C0", emDiam, erros);   // o que não mudou mantém o valor exato
+    var t = esp ? lerCampo("cal-t", "t_um", false, erros) : ouNulo(ant.t_um);
+    if (!erros.length) {
+      var minimo = tubo > 0 ? Math.PI * (tubo + CONFIG.erros.tuboMm) : 0;      // o rolo novo tem de ser maior do que o tubo
+      if (!esp && C0 > 0 && tubo > 0 && C0 <= minimo) {
+        var d = C0 / Math.PI;                                                  // o diâmetro que foi escrito
+        var emCm = C0 * 10 > minimo && noIntervalo(C0 * 10, "C0");             // multiplicado por 10 já fazia sentido?
+        erros.push(emCm ? "Diâmetro do rolo novo: parece que escreveste em centímetros. A medida é em milímetros: " + fmtN.format(d) + " cm são " + fmtN.format(d * 10) + " mm." : "O rolo novo tem de ser maior do que o tubo. Confirma as duas medidas (em milímetros).");
+      }
+      if (tubo === null && L0 === null && (esp ? t === null : C0 === null)) erros.push("Ainda não escreveste nada. Preenche pelo menos o tubo ou o rolo novo.");
+    }
+    if (erros.length) { mostrarLista($("cal-erros"), erros); return; }      // há enganos: mostra-os e não guarda
+    var agora = new Date().toISOString();
+    var reg = {
+      modo: esp ? "espessura" : "nova", medidaNova: emDiam ? "diametro" : "volta",
+      L0: L0, C0: C0, t_um: t,
+      tubo: null, tuboQuando: null, tuboOrigem: null,
+      quando: agora
+    };
+    if (tubo !== null) {
+      // Se o tubo escrito é o que já vinha do material e ninguém lhe mexeu, não se duplica aqui.
+      var herdado = ef && !ef.proprio && Math.abs(ef.valor - tubo) < 0.0001;
+      if (!herdado) {
+        var igual = ant.tubo > 0 && Math.abs(ant.tubo - tubo) < 0.0001;     // o tubo não mudou: mantém a data em que foi medido
+        reg.tubo = tubo; reg.tuboQuando = igual && ant.tuboQuando ? ant.tuboQuando : agora; reg.tuboOrigem = "medido no painel";
+      }
+    }
+    var vazio = reg.L0 === null && reg.C0 === null && reg.t_um === null && reg.tubo === null;   // nada de útil para guardar
+    var alt = {}; alt["calibracoes/" + k] = vazio ? null : reg;
+    guardar(alt).then(function (r) {
+      if (r === "falha") { mostrarLista($("cal-erros"), [MSG_FALHA]); return; }   // não gravou: o formulário fica como está
+      aEditar = false;
+      mostrarDados(); atualizar();
+      var falta = oQueFalta(calGuardada());
+      $("cal-msg").textContent = (falta.length ? "Guardado. Ainda falta: " + falta.join(", ") + "." : "Dados guardados. Já podes medir rolos deste material.") + aviso(r);
+    });
+  }
+  $("guardar-dados").addEventListener("click", guardarDados);
+  $("dados-form").addEventListener("input", function () { formSujo = true; });   // a partir daqui, novidades da base partilhada não mexem no formulário
+  $("dados-form").addEventListener("keydown", function (e) {               // Enter num campo também guarda
+    if (e.key === "Enter" && e.target && e.target.type === "text") { e.preventDefault(); guardarDados(); }
+  });
+  $("alterar").addEventListener("click", function () { aEditar = true; mostrarDados(); $("cal-tubo").focus(); });
+  $("cancelar-dados").addEventListener("click", function () { aEditar = false; mostrarDados(); $("cal-msg").textContent = "Nada foi alterado."; });
+  $("cal-espessura").addEventListener("change", ajustarForm);
+  // Leva o operador até aos dados do rolo novo e põe o cursor no primeiro campo vazio.
+  $("ir-dados").addEventListener("click", function () {
+    var d = $("dados");
+    d.open = true; d.scrollIntoView();
+    if ($("dados-form").hidden) { $("alterar").focus(); return; }
+    var vazios = ["cal-tubo", "cal-L0", "cal-C0", "cal-t"].filter(function (id) { return $(id).offsetParent !== null && $(id).value.trim() === ""; });
+    $(vazios.length ? vazios[0] : "cal-tubo").focus();
+  });
+
+  // ---------- resultado ----------
+  function atualizar() {
+    var met = "diametro", diam = true, m = materialAtual();                // mede-se sempre pelo diâmetro
+    $("remover-material").hidden = modoExemplo || m.proprio !== true;       // só os materiais adicionados se podem remover
+    // referência
+    var limpa = limparRef($("ref").value), ref = refAtual(), notas = [];
+    $("ref-opc").textContent = m.refObrigatoria === true ? "(obrigatória neste material)" : "(opcional)";
+    if (ref && limpa !== ref) notas.push("Conta como " + ref + ".");
+    if (ref) notas.push("Os dados do rolo novo ficam guardados para esta referência.");
+    else if (m.refObrigatoria === true) notas.push("Vem na etiqueta do rolo.");
+    else notas.push("Escreve-a se este material tiver rolos de espessuras diferentes.");
+    $("ref-nota").textContent = notas.join(" ");
+    // cálculo (sempre com os dados GUARDADOS)
+    var cal = calGuardada(), avisos = [], bloqueado = refEmFalta();
+    var txtMedida = $("medida").value, medida = numero(txtMedida);
+    var r = bloqueado ? { erro: "sem-referencia" } : calcular(met, medida, cal);
+    var w = larguraAtual();
+    $("r-contexto").textContent = modoExemplo ? "Exemplo" : m.nome + (ref ? " " + ref : "") + (isFinite(w) ? " · " + fmt0.format(w) + " mm" : "");
+    ultimo = null;
+    if (r.erro) {
+      $("r-metros").textContent = "—"; $("r-area").textContent = ""; $("r-margem").textContent = ""; $("r-stock").textContent = "";
+      var msg = {
+        "sem-referencia": "Neste material, escreve a referência do rolo (por exemplo 3164MG). Cada referência tem a sua espessura.",
+        "tubo-por-medir": "Falta medir o tubo deste material: diâmetro exterior, de fora a fora. Preenche os dados do rolo novo (faz-se uma vez só).",
+        "sem-calibracao": "Faltam os dados do rolo novo deste material. Preenche-os uma vez e ficam guardados.",
+        "calibracao-nova": "Nos dados guardados, o rolo novo é menor do que o tubo. Corrige os dados do rolo novo.",
+        "calibracao-espessura": "Falta a espessura nos dados do rolo novo.",
+        "abaixo-tubo": "A medida é menor do que o próprio tubo. Mediste o rolo ou o tubo?",
+        "medida-fora": mensagemIntervalo("medida", diam),
+        "sem-medida": txtMedida.trim() !== "" ? "Medida" + MSG_ALGARISMOS : ""
+      }[r.erro];
+      if (r.erro === "abaixo-tubo" && pareceCentimetros(met, medida, cal)) {   // engano típico: a fita está numerada em cm
+        msg = "Parece que escreveste em centímetros. A medida é em milímetros: " + fmtN.format(medida) + " cm são " + fmtN.format(medida * 10) + " mm.";
+      }
+      if (msg) avisos.push(msg);
+      animarPara(0, cal, 0);
+    } else {
+      var seguro = valorSeguro(r);
+      $("r-metros").textContent = fmtM.format(seguro);                       // o número grande é o valor a registar
+      var partes = [];
+      if (isFinite(w)) partes.push(fmtM.format(areaDe(seguro, w)) + " m²");
+      if (isFinite(r.f)) partes.push(fmt0.format(Math.round(r.f * 100)) + " % de um rolo novo");
+      $("r-area").textContent = partes.join(" · ");
+      var erroMedida = fmtN.format(CONFIG.erros.diametroMm) + " mm no diâmetro";
+      $("r-margem").textContent = "Estimativa: " + fmtM.format(r.L) + " m. Entre " + fmtM.format(seguro) + " e " + fmtM.format(r.Lmax) + " m, contando com um erro de " + erroMedida + " e " + fmtN.format(CONFIG.erros.tuboMm) + " mm no tubo.";
+      $("r-stock").textContent = "O valor a registar é o valor seguro: o limite de baixo, para o stock nunca ficar a mais.";
+      if (isFinite(r.f) && r.f > CONFIG.avisoFracao) avisos.push("Dá mais do que um rolo novo. Confirma a medida, o material e os dados do rolo novo.");
+      if (r.Lmin <= 0) avisos.push("O rolo está quase no fim: a margem de erro chega ao tubo. Conta com 0 m no stock.");
+      if (cal.modo === "espessura" && !modoExemplo) avisos.push("Contas feitas pela espessura da ficha técnica: pode dar metros a mais. Mede um rolo novo quando puderes.");
+      if (!isFinite(w) && !modoExemplo && larguraLivre() && $("largura-livre").value.trim() !== "") avisos.push(mensagemIntervalo("largura", false));
+      ultimo = { L: r.L, seguro: seguro, w: w };
+      animarPara(r.f, cal, voltaDe(met, medida));
+    }
+    mostrarLista($("aviso"), avisos);
+    // linha «contas feitas com…» e atalho para os dados do rolo novo
+    var completa = calCompleta(cal);
+    $("r-dados").textContent = modoExemplo ? "Contas feitas com valores de exemplo." : bloqueado ? "" : completa ? textoContas(cal) : "";
+    $("ir-dados").hidden = modoExemplo || bloqueado;
+    $("ir-dados").textContent = completa ? "Ver ou corrigir" : "Preencher os dados do rolo novo";
+    // botão «Juntar» e o motivo quando está desligado
+    $("demo").hidden = !modoExemplo;
+    $("exemplo").textContent = modoExemplo ? "Sair do exemplo" : "Ver exemplo";
+    $("juntar").disabled = modoExemplo || !ultimo || !isFinite(ultimo.w);   // o exemplo nunca vai para o inventário
+    $("juntar-motivo").textContent = modoExemplo ? "No exemplo não se junta nada ao inventário." : !ultimo ? "Para juntar, falta um resultado: escreve a medida do rolo." : !isFinite(ultimo.w) ? "Para juntar, falta a largura do rolo (em mm)." : "";
+    if (!modoExemplo) gravar(CH_PREF, { material: materialId, largura: $("largura").value, larguraLivre: $("largura-livre").value });
+  }
+
+  // ---------- exemplo ----------
+  function entrarNoExemplo() {
+    modoExemplo = true; aEditar = false;
+    $("medida").value = EXEMPLO_MEDIDA;
+    mostrarDados(); atualizar();
+  }
+  function sairDoExemplo() {
+    modoExemplo = false;
+    $("medida").value = "";                                                 // a medida de exemplo sai, para se escrever a verdadeira
+    mostrarDados(); atualizar();
+  }
+  $("exemplo").addEventListener("click", function () { if (modoExemplo) sairDoExemplo(); else entrarNoExemplo(); });
+  // O exemplo desliga-se sozinho assim que se toca num campo.
+  // (o «true» no fim faz esta função correr antes das outras ligações do mesmo campo)
+  function desligarExemplo(e) {
+    if (!modoExemplo || !e.target || !e.target.matches) return;
+    if (e.target.matches("input, select") && e.target.id !== "ficheiro") sairDoExemplo();
+  }
+  document.addEventListener("focusin", desligarExemplo, true);   // ao entrar num campo
+  document.addEventListener("input", desligarExemplo, true);     // ao escrever
+  document.addEventListener("change", desligarExemplo, true);    // ao escolher numa lista
+
+  // Confirmação em dois toques: o primeiro muda o texto do botão durante 4 s, o segundo faz a ação.
+  // «aoPedir» (opcional) corre no primeiro toque, para explicar o que vai acontecer.
+  function doisToques(botao, textoConfirmar, acao, aoPedir) {
+    var original = botao.textContent, espera = null;
+    function repor() { if (espera !== null) clearTimeout(espera); espera = null; botao.textContent = original; }
+    botao.addEventListener("click", function () {
+      if (espera === null) { botao.textContent = textoConfirmar; espera = setTimeout(repor, 4000); if (aoPedir) aoPedir(); return; }
+      repor(); acao();
+    });
+    return repor;
+  }
+  doisToques($("apagar-dados"), "Carrega outra vez para apagar", function () {
+    var alt = {}; alt["calibracoes/" + chaveAtual()] = null;
+    guardar(alt).then(function (r) {
+      if (r === "falha") { $("cal-msg").textContent = MSG_FALHA; return; }
+      aEditar = false; mostrarDados(); atualizar();
+      $("cal-msg").textContent = "Dados apagados. Podes preenchê-los de novo." + aviso(r);
+    });
+  });
+
+  // ---------- inventário (por dentro: «contagem») ----------
+  function celula(tr, texto, numerica) {
+    var td = document.createElement("td"); td.textContent = texto;          // sempre como texto
+    if (numerica) td.className = "n";
+    tr.appendChild(td);
+  }
+  function desenharContagem() {
+    var corpo = $("linhas"); corpo.textContent = "";
+    if (!contagem.length) {
+      var trV = document.createElement("tr"); trV.className = "vazio";
+      var tdV = document.createElement("td"); tdV.colSpan = 8;
+      tdV.textContent = "Ainda não há rolos neste inventário. Mede um e carrega em «Juntar ao inventário».";
+      trV.appendChild(tdV); corpo.appendChild(trV);
+    }
+    contagem.slice().reverse().forEach(function (l, iInv) {                 // o mais recente primeiro
+      var i = contagem.length - 1 - iInv;                                   // posição verdadeira na lista
+      var tr = document.createElement("tr");
+      celula(tr, dataLocal(l.quando)); celula(tr, l.material); celula(tr, l.ref || "");
+      celula(tr, fmt0.format(l.largura) + " mm", true); celula(tr, fmtM.format(l.seguro), true);
+      celula(tr, fmtM.format(l.metros), true); celula(tr, fmtM.format(areaDe(l.seguro, l.largura)), true);
+      var tdA = document.createElement("td"), bA = document.createElement("button");
+      bA.type = "button"; bA.className = "apagar"; bA.textContent = "✕";
+      bA.setAttribute("aria-label", "Apagar este rolo do inventário");
+      doisToques(bA, "Apagar?", function () {
+        var alt = {}; alt["inventario/" + l.id] = null;                     // tira só esta linha
+        guardar(alt).then(function (r) {
+          desenharContagem();
+          $("acoes-msg").textContent = r === "falha" ? MSG_FALHA : "Rolo apagado do inventário." + aviso(r);
+        });
+      }, function () { $("acoes-msg").textContent = "Carrega outra vez em «Apagar?» para tirar este rolo do inventário."; });
+      tdA.appendChild(bA); tr.appendChild(tdA); corpo.appendChild(tr);
+    });
+    // totais por material + referência + largura
+    var tot = $("totais"); tot.textContent = "";
+    totaisInventario(contagem).forEach(function (g) {
+      var tr = document.createElement("tr");
+      celula(tr, g.material); celula(tr, g.ref); celula(tr, fmt0.format(g.largura) + " mm", true);
+      celula(tr, String(g.n), true); celula(tr, fmtM.format(g.m), true); celula(tr, fmtM.format(g.m2), true);
+      tot.appendChild(tr);
+    });
+    var n = contagem.length;
+    $("contagem-n").textContent = n === 1 ? "1 rolo" : n + " rolos";
+    $("csv").value = textoCSV(contagem, "\n");
+    ["descarregar-pdf", "descarregar", "copiar", "novo-inv-abrir"].forEach(function (id) { $(id).disabled = !n; });   // sem rolos não há nada para guardar
+    if (!n) { $("csv-caixa").hidden = true; $("novo-inv").hidden = true; }
+    mostrarAnterior();
+  }
+  $("juntar").addEventListener("click", function () {
+    if (modoExemplo || !ultimo || !isFinite(ultimo.w)) return;
+    if (contagem.length >= CONFIG.maxLinhas) {                              // nunca se apagam linhas antigas às escondidas
+      $("acoes-msg").textContent = "O inventário chegou às " + CONFIG.maxLinhas + " linhas. Carrega em «Novo inventário» para guardar este e começar outro.";
+      $("juntar-motivo").textContent = $("acoes-msg").textContent;
+      return;
+    }
+    var p = Math.pow(10, CASAS), id = novoId("l");
+    var linha = { id: id, quando: new Date().toISOString(), material: materialAtual().nome, ref: refAtual(), largura: ultimo.w, metros: Math.round(ultimo.L * p) / p, seguro: ultimo.seguro };
+    var alt = {}; alt["inventario/" + id] = linha;                          // só esta linha é enviada: não mexe nas dos colegas
+    $("juntar").disabled = true;                                            // evita juntar duas vezes com dois toques seguidos
+    guardar(alt).then(function (r) {
+      if (r === "falha") { $("juntar").disabled = false; $("juntar-motivo").textContent = MSG_FALHA; return; }
+      desenharContagem();
+      $("contagem").open = true;                                            // mostra a lista onde o rolo foi parar
+      $("medida").value = ""; $("medida").focus(); atualizar();            // pronto para o rolo seguinte
+      $("acoes-msg").textContent = "Rolo juntado ao inventário." + aviso(r);
+      $("juntar-motivo").textContent = "Rolo juntado ao inventário (" + contagem.length + " no total). Podes medir o seguinte." + aviso(r);
+    });
+  });
+
+  // ---------- descarregar ficheiros (sem rede: o ficheiro é criado dentro do navegador) ----------
+  function descarregar(nome, texto, tipo) {
+    var url = URL.createObjectURL(new Blob([texto], { type: tipo }));       // endereço temporário, só deste navegador
+    var a = document.createElement("a");
+    a.href = url; a.download = nome;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);            // liberta a memória
+  }
+  function hoje() { return dataLocal(new Date().toISOString()).slice(0, 10); }
+
+  $("copiar").addEventListener("click", function () {
+    var txt = $("csv").value;
+    if (!contagem.length) return;
+    // Se o navegador não deixar copiar sozinho, mostra o texto já selecionado para se copiar à mão.
+    function manual() { $("csv-caixa").hidden = false; $("csv").focus(); $("csv").select(); $("acoes-msg").textContent = "Não deu para copiar sozinho. O texto está selecionado: copia com Ctrl+C (ou mantém o dedo em cima, no telemóvel)."; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () { $("csv-caixa").hidden = true; $("acoes-msg").textContent = "Copiado (" + (contagem.length === 1 ? "1 rolo" : contagem.length + " rolos") + "). Abre o Excel e cola."; }, manual);
+    } else manual();
+  });
+  // ---------- inventário: ficheiros, fechar e começar outro ----------
+  var BOM = String.fromCharCode(0xFEFF);                                    // marca que faz o Excel mostrar bem os acentos
+  function ficheiroExcel(nome, linhas) {                                    // \r\n é a quebra de linha do Windows
+    descarregar(nomeFicheiro(nome) + ".csv", BOM + textoCSV(linhas, "\r\n") + "\r\n", "text/csv;charset=utf-8");
+  }
+  function ficheiroPDF(nome, linhas, quando, emCurso) {
+    descarregar(nomeFicheiro(nome) + ".pdf", pdfInventario(nome, linhas, quando, emCurso), "application/pdf");
+  }
+  function quantos(n) { return n === 1 ? "1 rolo" : n + " rolos"; }
+  // Inventário em curso: descarregar sem fechar.
+  $("descarregar").addEventListener("click", function () {
+    if (!contagem.length) return;
+    ficheiroExcel(nomeInventario("", new Date().toISOString()), contagem);
+    $("acoes-msg").textContent = "Ficheiro descarregado. Abre-o com o Excel. O inventário continua aberto.";
+  });
+  $("descarregar-pdf").addEventListener("click", function () {
+    if (!contagem.length) return;
+    var agora = new Date().toISOString();
+    ficheiroPDF(nomeInventario("", agora), contagem, agora, true);
+    $("acoes-msg").textContent = "PDF descarregado. O inventário continua aberto.";
+  });
+  // Inventário anterior (o último que foi fechado).
+  function mostrarAnterior() {
+    var a = inventarioAnterior;
+    $("inv-anterior").hidden = !a;
+    if (a) $("inv-anterior-texto").textContent = "«" + a.nome + "», " + quantos(a.linhas.length) + ", fechado em " + dataCurta(a.fechado) + ". Fica guardado " + ONDE + " até fechares o próximo.";
+  }
+  $("ant-pdf").addEventListener("click", function () { if (inventarioAnterior) ficheiroPDF(inventarioAnterior.nome, inventarioAnterior.linhas, inventarioAnterior.fechado, false); });
+  $("ant-excel").addEventListener("click", function () { if (inventarioAnterior) ficheiroExcel(inventarioAnterior.nome, inventarioAnterior.linhas); });
+  // «Novo inventário»: primeiro pergunta o nome e o formato.
+  $("novo-inv-abrir").addEventListener("click", function () {
+    if (!contagem.length) return;
+    $("novo-inv-resumo").textContent = "Este inventário tem " + quantos(contagem.length) + ". Vai ser guardado num ficheiro e a lista fica vazia, para começares outro de raiz." + (inventarioAnterior ? " O inventário anterior guardado " + ONDE + " («" + inventarioAnterior.nome + "») é substituído por este." : "");
+    $("inv-nome").value = "";
+    $("inv-nome-nota").textContent = "Se não escreveres nada, fica «" + nomeInventario("", new Date().toISOString()) + "».";
+    $("novo-inv").hidden = false; $("inv-nome").focus();
+  });
+  $("inv-cancelar").addEventListener("click", function () { $("novo-inv").hidden = true; $("acoes-msg").textContent = "O inventário continua aberto."; });
+  // Fecha o inventário: cria o(s) ficheiro(s), guarda-o como «anterior» e só depois esvazia a lista.
+  function fecharInventario(emPDF, emExcel) {
+    if (!contagem.length) return;
+    var antes = NUVEM ? carregarNuvem() : Promise.resolve("ok");            // na base partilhada, vai primeiro buscar o que os colegas juntaram entretanto
+    antes.then(function (lido) {
+      if (lido !== "ok") { $("acoes-msg").textContent = "Não foi possível ligar à base partilhada. O inventário não foi fechado e continua aqui."; return; }
+      desenharContagem();
+      if (!contagem.length) return;
+      var agora = new Date().toISOString();
+      var fechado = { nome: nomeInventario($("inv-nome").value, agora), fechado: agora, linhas: contagem.slice() };
+      try {
+        if (emPDF) ficheiroPDF(fechado.nome, fechado.linhas, agora, false);
+        if (emExcel && emPDF) setTimeout(function () { ficheiroExcel(fechado.nome, fechado.linhas); }, 600);   // dois ficheiros seguidos: o segundo espera um pouco
+        else if (emExcel) ficheiroExcel(fechado.nome, fechado.linhas);
+      } catch (e) {
+        $("acoes-msg").textContent = "Não foi possível criar o ficheiro. O inventário não foi fechado e continua aqui.";   // nada se perde
+        return;
+      }
+      var formato = emPDF && emExcel ? "PDF e Excel" : emPDF ? "PDF" : "Excel";
+      guardar({ anterior: fechado, inventario: null }).then(function (r) {  // guarda-o como «anterior» e esvazia a lista, de uma só vez
+        if (r === "falha") { $("acoes-msg").textContent = "O ficheiro foi criado, mas o inventário não foi fechado e continua aqui. " + MSG_FALHA; return; }
+        $("novo-inv").hidden = true;
+        desenharContagem();
+        $("contagem").open = true;
+        $("acoes-msg").textContent = "Inventário «" + fechado.nome + "» guardado em " + formato + ". Começaste um inventário novo. Confirma que o ficheiro está nas transferências" +
+          (r === "ok" ? "; se não estiver, descarrega-o outra vez em «Inventário anterior», aqui em baixo." : " ANTES de fechar esta página: este navegador não deixou guardar o inventário anterior no aparelho.");
+      });
+    });
+  }
+  $("inv-pdf").addEventListener("click", function () { fecharInventario(true, false); });
+  $("inv-excel").addEventListener("click", function () { fecharInventario(false, true); });
+  $("inv-ambos").addEventListener("click", function () { fecharInventario(true, true); });
+
+  // ---------- cópia de segurança ----------
+  $("exportar").addEventListener("click", function () {
+    var copia = { versao: 1, exportado: new Date().toISOString(), calibracoes: calibracoes, contagem: contagem, materiais: materiaisProprios, anterior: inventarioAnterior };
+    descarregar("medicao_rolo_copia_" + hoje() + ".json", JSON.stringify(copia, null, 2), "application/json");
+    $("copia-msg").textContent = "Cópia de segurança descarregada. Guarda o ficheiro num sítio seguro.";
+  });
+  $("importar").addEventListener("click", function () { $("ficheiro").value = ""; $("ficheiro").click(); });
+  function fecharImportacao() { copiaPendente = null; $("importar-painel").hidden = true; reporJuntar(); reporSubstituir(); }
+  $("ficheiro").addEventListener("change", function () {
+    var f = $("ficheiro").files && $("ficheiro").files[0];
+    fecharImportacao();
+    if (!f) return;
+    if (f.size > CONFIG.maxBytesCopia) { $("copia-msg").textContent = "O ficheiro tem mais de 1 MB e foi recusado. Uma cópia desta ferramenta é muito mais pequena."; return; }
+    var leitor = new FileReader();
+    leitor.onerror = function () { $("copia-msg").textContent = "Não foi possível ler o ficheiro."; };
+    leitor.onload = function () {
+      var r = validarCopia(String(leitor.result));                          // só lê dados; nada do ficheiro é executado
+      if (r.erro) {
+        $("copia-msg").textContent = {
+          "grande": "O ficheiro tem mais de 1 MB e foi recusado.",
+          "json": "O ficheiro não é uma cópia de segurança válida.",
+          "formato": "O ficheiro não tem o formato de uma cópia de segurança desta ferramenta.",
+          "versao": "Esta cópia é de uma versão que esta ferramenta não conhece."
+        }[r.erro];
+        return;
+      }
+      copiaPendente = r;
+      var nCal = Object.keys(r.calibracoes).length;
+      var nMat = r.materiais.length;
+      $("importar-resumo").textContent = "O ficheiro tem dados de rolo novo de " + nCal + (nCal === 1 ? " material" : " materiais") + ", " + r.contagem.length + (r.contagem.length === 1 ? " rolo" : " rolos") + " no inventário" + (r.anterior ? ", um inventário anterior" : "") + (nMat ? " e " + nMat + (nMat === 1 ? " material adicionado" : " materiais adicionados") : "") + (r.ignorados === 1 ? " (1 entrada inválida foi ignorada)" : r.ignorados ? " (" + r.ignorados + " entradas inválidas foram ignoradas)" : "") + ". Queres juntar ao que já tens ou substituir tudo?";
+      $("importar-painel").hidden = false;
+      $("copia-msg").textContent = "";
+    };
+    leitor.readAsText(f);
+  });
+  // Calcula o que é preciso gravar para JUNTAR dados vindos de fora (cópia de segurança ou dados antigos do aparelho)
+  // aos que já existem. Nunca apaga nada. Devolve { alt, fora } (fora = rolos que não couberam no inventário).
+  function alteracoesParaJuntar(o) {
+    var alt = {}, fora = 0;
+    Object.keys(o.calibracoes).forEach(function (k) {                       // dados de rolo novo: ficam os mais recentes de cada chave
+      var nova = o.calibracoes[k], atual = tem(calibracoes, k) ? calibracoes[k] : null;
+      if (!atual || (nova.quando || "") > (atual.quando || "")) alt["calibracoes/" + k] = nova;
+    });
+    var nomes = todosMateriais().map(function (m) { return m.nome; }), nMat = materiaisProprios.length;
+    o.materiais.forEach(function (m) {                                      // materiais: entram os que ainda não existem
+      var v = validarNomeMaterial(m.nome, nomes);
+      if (tem(estado.materiais, m.id) || v.erro || nMat >= CONFIG.maxMateriais) return;
+      alt["materiais/" + m.id] = { id: m.id, nome: v.nome, criado: m.criado };
+      nomes.push(v.nome); nMat++;
+    });
+    if (o.anterior && (!inventarioAnterior || o.anterior.fechado > inventarioAnterior.fechado)) alt.anterior = o.anterior;   // inventário anterior: fica o que foi fechado mais tarde
+    var vistas = {}, livres = CONFIG.maxLinhas - contagem.length;            // inventário em curso: junta sem repetir linhas iguais
+    function marca(l) { return "l:" + [l.quando, l.material, l.ref, l.largura, l.metros].join("|"); }
+    contagem.forEach(function (l) { vistas[marca(l)] = true; });
+    o.contagem.forEach(function (l) {
+      if (tem(vistas, marca(l))) return;
+      vistas[marca(l)] = true;
+      if (livres <= 0) { fora++; return; }
+      var id = l.id && !tem(estado.inventario, l.id) ? l.id : novoId("l");
+      alt["inventario/" + id] = { id: id, quando: l.quando, material: l.material, ref: l.ref, largura: l.largura, metros: l.metros, seguro: l.seguro };
+      livres--;
+    });
+    return { alt: alt, fora: fora };
+  }
+  function concluirImportacao(alt, texto) {
+    guardar(alt).then(function (r) {
+      if (r === "falha") { $("copia-msg").textContent = MSG_FALHA; return; }
+      fecharImportacao(); aEditar = false;
+      preencherMateriais(); preencherLarguras();                            // a lista de materiais pode ter mudado
+      mostrarDados(); desenharContagem(); atualizar();
+      if (contagem.length) $("contagem").open = true;
+      $("copia-msg").textContent = texto + aviso(r);
+    });
+  }
+  var reporJuntar = doisToques($("importar-juntar"), "Carrega outra vez para juntar", function () {
+    if (!copiaPendente) return;
+    var j = alteracoesParaJuntar(copiaPendente);
+    concluirImportacao(j.alt, "Cópia juntada." + (j.fora ? " O inventário chegou ao limite de " + CONFIG.maxLinhas + " linhas e " + j.fora + " ficaram de fora." : ""));
+  });
+  var reporSubstituir = doisToques($("importar-substituir"), "Carrega outra vez para substituir tudo", function () {
+    if (!copiaPendente) return;
+    var linhas = copiaPendente.contagem.map(function (l) {                  // todas as linhas ficam com identificador
+      return { id: l.id || novoId("l"), quando: l.quando, material: l.material, ref: l.ref, largura: l.largura, metros: l.metros, seguro: l.seguro };
+    });
+    concluirImportacao({ calibracoes: copiaPendente.calibracoes, materiais: paraMapa(copiaPendente.materiais), inventario: paraMapa(linhas), anterior: copiaPendente.anterior },
+      "Dados substituídos pelos da cópia." + (NUVEM ? " A alteração vale para toda a equipa." : ""));
+  });
+  // Dados antigos deste aparelho (do tempo em que a página trabalhava sozinha): enviar para a base partilhada.
+  function haDadosAntigos() {
+    if (!NUVEM || ler(CH_MIGRADO) === true) return false;
+    var d = lerLocal();
+    return Object.keys(d.calibracoes).length > 0 || d.materiais.length > 0 || d.contagem.length > 0 || !!d.anterior;
+  }
+  doisToques($("enviar-local"), "Carrega outra vez para enviar", function () {
+    var j = alteracoesParaJuntar(lerLocal());
+    guardar(j.alt).then(function (r) {
+      if (r === "falha") { $("copia-msg").textContent = MSG_FALHA; return; }
+      gravar(CH_MIGRADO, true);                                             // os dados continuam no aparelho, mas o botão deixa de aparecer
+      $("enviar-local-caixa").hidden = true;
+      refrescarEcra();
+      $("copia-msg").textContent = "Dados deste aparelho enviados para a base partilhada." + (j.fora ? " O inventário chegou ao limite e " + j.fora + " rolos ficaram de fora." : "");
+    });
+  });
+  $("importar-cancelar").addEventListener("click", function () { fecharImportacao(); $("copia-msg").textContent = "Importação cancelada."; });
+
+  // ---------- ligações entre os campos e as funções ----------
+  // ---------- materiais: escolher, adicionar e remover ----------
+  function fecharNovoMaterial() {
+    $("novo-material").hidden = true;
+    if ($("material").value === "__novo") $("material").value = materialId;   // a lista volta ao material que estava escolhido
+  }
+  function escolherMaterial(id) {
+    materialId = id;
+    materialId = materialAtual().id;                                        // se não existir, fica o primeiro da lista
+    $("material").value = materialId;
+    fecharNovoMaterial();
+    aEditar = false; preencherLarguras(); mostrarDados(); atualizar();
+  }
+  $("material").addEventListener("change", function () {
+    $("material-msg").textContent = "";
+    if ($("material").value !== "__novo") { escolherMaterial($("material").value); return; }
+    if (materiaisProprios.length >= CONFIG.maxMateriais) {                  // lista cheia
+      $("material").value = materialId;
+      $("material-msg").textContent = "Já há " + CONFIG.maxMateriais + " materiais adicionados. Remove um que não uses antes de adicionar outro.";
+      return;
+    }
+    $("novo-nome").value = ""; $("novo-material").hidden = false; $("novo-nome").focus();
+  });
+  function adicionarMaterial() {
+    var v = validarNomeMaterial($("novo-nome").value, todosMateriais().map(function (m) { return m.nome; }));
+    if (v.erro) {
+      $("material-msg").textContent = {
+        "curto": "Escreve o nome do material (pelo menos 2 letras).",
+        "longo": "O nome é demasiado comprido. Usa no máximo 40 letras.",
+        "repetido": "Já existe um material com esse nome. Escolhe-o na lista."
+      }[v.erro];
+      return;
+    }
+    var id = "u-" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);   // id único, só letras minúsculas e números
+    var alt = {}; alt["materiais/" + id] = { id: id, nome: v.nome, criado: new Date().toISOString() };
+    guardar(alt).then(function (r) {
+      if (r === "falha") { $("material-msg").textContent = MSG_FALHA; return; }
+      preencherMateriais(); escolherMaterial(id);
+      $("material-msg").textContent = "«" + v.nome + "» adicionado " + (NUVEM ? "para toda a equipa" : "neste aparelho") + ". Agora preenche os dados do rolo novo, mais abaixo." + aviso(r);
+    });
+  }
+  $("novo-guardar").addEventListener("click", adicionarMaterial);
+  $("novo-nome").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); adicionarMaterial(); } });
+  $("novo-cancelar").addEventListener("click", function () { fecharNovoMaterial(); $("material-msg").textContent = ""; });
+  doisToques($("remover-material"), "Carrega outra vez para remover", function () {
+    var m = materialAtual();
+    if (m.proprio !== true) return;                                         // os materiais de origem não se removem
+    var alt = {};
+    alt["materiais/" + m.id] = null;
+    alt["calibracoes/mat:" + m.id] = null;                                  // os dados do rolo novo desse material saem com ele
+    guardar(alt).then(function (r) {
+      if (r === "falha") { $("material-msg").textContent = MSG_FALHA; return; }
+      preencherMateriais(); escolherMaterial(materialId);
+      $("material-msg").textContent = "«" + m.nome + "» removido. As linhas já juntadas ao inventário mantêm-se." + aviso(r);
+    });
+  }, function () { $("material-msg").textContent = "Remover apaga também os dados do rolo novo deste material."; });
+  $("largura").addEventListener("change", function () { mostrarCaixaLargura(); atualizar(); });
+  $("largura-livre").addEventListener("input", atualizar);
+  $("ref").addEventListener("input", function () {
+    var idMat = materialDaRef($("ref").value);                              // a referência pertence a um material conhecido?
+    if (idMat && idMat !== materialId) { materialId = idMat; $("material").value = idMat; fecharNovoMaterial(); preencherLarguras(); }
+    aEditar = false; mostrarDados(); atualizar();
+  });
+  $("medida").addEventListener("input", atualizar);
+
+  // ---------- base partilhada: ecrã de entrada, ligação e novidades dos colegas ----------
+  var ecraPronto = false;
+  function mostrarLigacao(sim) {
+    ligado = sim;
+    if (!NUVEM) return;
+    $("barra-nuvem").className = sim ? "barra" : "barra desligado";
+    $("estado-nuvem").textContent = sim ? "Dados partilhados pela equipa" + (sessao && sessao.email ? " · " + sessao.email : "") + "." : "Sem ligação à internet: não é possível gravar até a ligação voltar.";
+  }
+  function mostrarPorta(mensagem) {
+    $("app").hidden = true; $("porta").hidden = false;
+    $("entrar").disabled = false;
+    mostrarLista($("porta-msg"), mensagem ? [mensagem] : []);
+  }
+  var MSG_ENTRADA = {
+    "tentativas": "Demasiadas tentativas. Espera uns minutos e tenta outra vez.",
+    "desativado": "O acesso desta conta foi desligado. Fala com quem gere a página.",
+    "rede": "Sem ligação à internet. Confirma a rede e tenta outra vez.",
+    "config": "A entrada com Google não está bem configurada. Vê o GUIA_PARTILHA.md.",
+    "outro": "Não foi possível entrar. Tenta outra vez daqui a pouco."
+  };
+  function semAcesso() {
+    var quem = sessao && sessao.email ? "A conta " + sessao.email : "Esta conta";
+    esquecerSessao();
+    mostrarPorta(quem + " não está na lista de quem pode usar esta página. Pede a quem gere a página para a juntar, ou entra com outra conta.");
+  }
+  function sessaoTerminou() {
+    esquecerSessao();
+    mostrarPorta("A sessão terminou ou o acesso desta conta foi retirado. Entra outra vez.");
+  }
+  // Depois de haver sessão: lê os dados e mostra a página.
+  function abrirBasePartilhada() {
+    $("entrar").disabled = true;
+    mostrarLista($("porta-msg"), ["A carregar os dados…"]);
+    carregarNuvem().then(function (r) {
+      if (r === "ok") { arrancarEcra(); mostrarLigacao(true); return; }
+      if (r === "sessao") { semAcesso(); return; }                          // a base de dados recusou: a conta não está na lista
+      $("entrar").disabled = false;
+      mostrarLista($("porta-msg"), [r === "rede" ? "Sem ligação à internet. Confirma a rede e carrega em «Entrar com Google» outra vez." : "A base de dados não respondeu como esperado. Tenta outra vez daqui a pouco."]);
+    });
+  }
+  $("entrar").addEventListener("click", function () { if (sessao) abrirBasePartilhada(); else irParaGoogle(); });
+  $("sair").addEventListener("click", function () {
+    esquecerSessao();
+    estado = { calibracoes: {}, materiais: {}, inventario: {}, anterior: null }; derivar();   // os dados saem da memória deste aparelho
+    mostrarPorta("Saíste. A conta Google continua aberta neste browser; só esta página deixou de a usar.");
+  });
+  // Volta a desenhar a página depois de chegarem novidades, sem estragar o que o operador está a escrever.
+  function refrescarEcra() {
+    var antes = materialId;
+    if ($("novo-material").hidden) preencherMateriais(); else materialId = materialAtual().id;
+    if (materialId !== antes) preencherLarguras();                          // o material escolhido foi removido por um colega
+    if ($("dados-form").hidden || !formSujo) {                              // formulário a meio: não se mexe nele
+      var msg = $("cal-msg").textContent;
+      mostrarDados();
+      $("cal-msg").textContent = msg;
+    }
+    desenharContagem(); atualizar();
+  }
+  // De 20 em 20 segundos pergunta só pela marca da versão; se mudou, alguém gravou e lê-se tudo outra vez.
+  function sincronizar() {
+    if (!NUVEM || !sessao || !ecraPronto || $("app").hidden || document.hidden) return;
+    pedirDados("GET", "/versao").then(function (res) {
+      if (!res.ok) {
+        if (res.estado === 0) mostrarLigacao(false);
+        else if (res.estado === 401 || res.estado === 403) sessaoTerminou();
+        return;
+      }
+      mostrarLigacao(true);
+      var marca = typeof res.dados === "string" ? res.dados.slice(0, 64) : "";
+      if (marca === versaoVista) return;                                    // nada de novo
+      carregarNuvem().then(function (r) { if (r === "ok") refrescarEcra(); });
+    });
+  }
+  if (NUVEM) {
+    setInterval(sincronizar, 20000);
+    document.addEventListener("visibilitychange", sincronizar);             // ao voltar à página, confirma logo se há novidades
+    window.addEventListener("online", sincronizar);
+    window.addEventListener("offline", function () { mostrarLigacao(false); });
+  }
+
+  // ---------- arranque ----------
+  // Mostra a página com os dados que estão em memória. Corre uma vez; daí em diante usa-se refrescarEcra.
+  function arrancarEcra() {
+    $("porta").hidden = true; $("app").hidden = false;
+    $("barra-nuvem").hidden = !NUVEM;
+    $("enviar-local-caixa").hidden = !haDadosAntigos();
+    if (ecraPronto) { refrescarEcra(); return; }
+    ecraPronto = true;
+    var pref = ler(CH_PREF);                                                // as preferências são sempre de cada aparelho
+    if (typeof pref !== "object" || pref === null || Array.isArray(pref)) pref = {};
+    if (todosMateriais().some(function (m) { return m.id === pref.material; })) materialId = pref.material;
+    preencherMateriais();
+    preencherLarguras();
+    if (Array.prototype.some.call($("largura").options, function (o) { return o.value === pref.largura; })) $("largura").value = pref.largura;
+    if (noIntervalo(numero(pref.larguraLivre), "largura")) $("largura-livre").value = String(pref.larguraLivre).trim();
+    mostrarCaixaLargura();
+    mostrarDados();
+    desenharContagem();
+    $("contagem").open = contagem.length > 0;                               // o inventário só aparece aberto se tiver rolos
+    atualizar();
+  }
+  $("versao").textContent = "Medição de Rolo v" + CONFIG.versao + " · " + dataCurta(CONFIG.dataVersao + "T12:00:00Z");
+  $("rodape-dados").textContent = NUVEM
+    ? "Os dados são partilhados pela equipa e ficam numa base de dados da Google (Firebase, na Europa), onde só entram as contas Google da equipa. A página só fala com essa base de dados e com a entrada da Google."
+    : "Os dados ficam guardados só neste aparelho. Esta página não envia nada para lado nenhum.";
+  $("copia-nota").textContent = NUVEM
+    ? "Os dados estão na base partilhada. Exporta uma cópia de vez em quando e guarda o ficheiro: é a tua salvaguarda se alguém apagar ou alterar alguma coisa por engano."
+    : "Os dados vivem só neste navegador e podem perder-se. Exporta uma cópia de vez em quando e guarda o ficheiro. Serve também para levar os dados para outro aparelho.";
+  if (!NUVEM) {
+    carregarLocal();                                                        // modo «só neste aparelho»
+    arrancarEcra();
+  } else {
+    var guardada = ler(CH_SESSAO);
+    var resposta = null;
+    if (/(^|[#&])(id_token|error)=/.test(location.hash)) {                  // a Google acabou de devolver o browser a esta página
+      var pedido = null;
+      try { pedido = JSON.parse(sessionStorage.getItem(CH_ENTRADA) || "null"); sessionStorage.removeItem(CH_ENTRADA); } catch (e) { pedido = null; }
+      resposta = lerRespostaGoogle(location.hash, pedido);
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }   // o comprovativo sai logo do endereço
+    }
+    if (resposta && resposta.idToken) {
+      mostrarPorta("");
+      $("entrar").disabled = true;
+      mostrarLista($("porta-msg"), ["A entrar…"]);
+      trocarPorSessao(resposta.idToken).then(function (r) {
+        if (r === "ok") abrirBasePartilhada(); else mostrarPorta(MSG_ENTRADA[r] || MSG_ENTRADA.outro);
+      });
+    } else if (resposta) {
+      mostrarPorta(resposta.erro === "cancelado" ? "Entrada cancelada." : "Não foi possível confirmar a resposta da Google. Carrega em «Entrar com Google» outra vez.");
+    } else if (guardada && typeof guardada.refreshToken === "string" && guardada.refreshToken) {
+      sessao = { idToken: null, refreshToken: guardada.refreshToken, expira: 0, email: textoSeguro(typeof guardada.email === "string" ? guardada.email : "", 120) };   // este aparelho já entrou antes
+      mostrarPorta("");
+      abrirBasePartilhada();
+    } else {
+      mostrarPorta("");
+    }
+  }
+})();
+</script>
+</body>
+</html>
