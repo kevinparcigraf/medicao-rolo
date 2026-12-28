@@ -498,8 +498,8 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
    em vez de inventar um valor por defeito.
    --------------------------------------------------------------------------- */
 var CONFIG = {
-  versao: "1.0",                 // versão mostrada no rodapé
-  dataVersao: "2026-10-08",      // data da versão (ano-mês-dia)
+  versao: "1.1",                 // versão mostrada no rodapé
+  dataVersao: "2026-12-28",      // data da versão (ano-mês-dia)
 
   // Lista de materiais.
   //   id               nome interno, sem espaços nem acentos (não mudar depois de haver calibrações)
@@ -527,7 +527,23 @@ var CONFIG = {
 
   // Referências que pertencem a um material: ao escrever uma referência começada por
   // um destes números, o material é escolhido sozinho. (Orajet = vinil de impressão.)
-  refsPorMaterial: { "impressao": ["3164", "3162", "3651", "3551", "3951"] },
+  // S5… = Suptac e E3… = Ecotac (os dois da Hexis); 651 e 641 = Oracal.
+  refsPorMaterial: { "impressao": ["3164", "3162", "3651", "3551", "3951"], "corte-hexis": ["S5", "E3"], "corte-oracal": ["651", "641"] },
+
+  // Quando um destes está escolhido, uma referência de outro material não o troca (o blockout também é Oracal).
+  materiaisFixos: ["corte-blockout-oracal"],
+
+  // Famílias: materiais tão parecidos que podem usar os dados do rolo novo uns dos outros.
+  // Um rolo sem dados próprios usa os de outro da mesma família (ver «escolherBase»), e a página diz sempre de quem são.
+  //   preferidas  começo das referências a usar primeiro, se existirem
+  // Quem não está em nenhuma família (perfurado, laminações, materiais adicionados) continua a pedir sempre os seus dados.
+  familias: [
+    { materiais: ["corte-oracal", "corte-hexis"], preferidas: [] },
+    { materiais: ["impressao"],                   preferidas: ["3164"] },
+    { materiais: ["corte-blockout-oracal"],       preferidas: [] },   // mais grosso: só usa dados de outros blockout
+    { materiais: ["fosco-lglc"],                  preferidas: [] },
+    { materiais: ["fosco-mactac"],                preferidas: [] }
+  ],
 
   // Erro típico de cada instrumento. Entram na margem de erro do resultado.
   erros: {
@@ -619,6 +635,72 @@ function materialDaRef(ref) {
     }
   }
   return "";                                                     // nenhuma correspondência
+}
+
+/* ---------- dados emprestados: rolos da mesma família ---------- */
+
+// Família a que um material pertence, ou null.
+function familiaDe(idMaterial) {
+  return CONFIG.familias.filter(function (f) { return f.materiais.indexOf(idMaterial) >= 0; })[0] || null;
+}
+
+// Material do CONFIG com aquele id (ou aquele nome), ou null.
+function materialDoConfig(campo, valor) {
+  return CONFIG.materiais.filter(function (m) { return m[campo] === valor; })[0] || null;
+}
+
+// A que material pertence uma calibração guardada: devolve o id ou "" se não se souber.
+//   linhas  rolos dos inventários: dizem o material das referências guardadas antes da versão 1.1
+function materialDaCalibracao(chave, reg, linhas) {
+  if (chave.indexOf("mat:") === 0) return chave.slice(4);          // a própria chave diz o material
+  if (reg.material) return reg.material;                           // ficou gravado com os dados
+  var ref = chave.slice(4);                                        // «ref:651-031» -> «651-031»
+  var l = (linhas || []).filter(function (x) { return x.ref === ref; }).pop();   // o rolo mais recente com esta referência
+  var m = l ? materialDoConfig("nome", l.material) : null;
+  return m ? m.id : materialDaRef(ref);                            // por fim, pelo começo da referência
+}
+
+// Diz se uma calibração tem a parte do rolo novo completa (o tubo vê-se à parte).
+function roloCompleto(reg) {
+  if (!reg) return false;
+  return reg.modo === "espessura" ? reg.t_um > 0 : (reg.L0 > 0 && reg.C0 > 0);
+}
+
+// Escolhe os dados a emprestar a um rolo que não os tem. Devolve null ou
+// { chave, nome, modo, L0, C0, t_um, tubo }. A ordem é sempre a mesma, para as contas não mudarem a meio de um inventário:
+//   1.º referências preferidas da família   2.º o mesmo material   3.º os dados gerais do material   4.º os mais antigos
+function escolherBase(calibracoes, idMaterial, linhas) {
+  var fam = familiaDe(idMaterial);
+  if (!fam) return null;
+  var candidatos = [];
+  Object.keys(calibracoes).forEach(function (k) {
+    var reg = calibracoes[k];
+    if (!roloCompleto(reg)) return;                                // sem rolo novo não serve de base
+    var idM = materialDaCalibracao(k, reg, linhas);
+    if (fam.materiais.indexOf(idM) < 0) return;                    // é de outra família
+    var geral = tem(calibracoes, "mat:" + idM) ? calibracoes["mat:" + idM] : null, m = materialDoConfig("id", idM);
+    var tubo = reg.tubo > 0 ? reg.tubo : geral && geral.tubo > 0 ? geral.tubo : m && m.tuboDiametroMm > 0 ? m.tuboDiametroMm : null;
+    if (!tubo) return;                                             // sem tubo não se calcula
+    if (reg.modo !== "espessura" && reg.C0 <= Math.PI * (tubo + CONFIG.erros.tuboMm)) return;   // medidas que não fazem sentido
+    var eRef = k.indexOf("ref:") === 0;
+    var preferida = eRef && fam.preferidas.some(function (p) { return k.slice(4).indexOf(p) === 0; });
+    candidatos.push({
+      ordem: (preferida ? "0" : "1") + (idM === idMaterial ? "0" : "1") + (eRef ? "1" : "0") + "|" + (reg.quando || "9999") + "|" + k,
+      base: { chave: k, nome: eRef ? k.slice(4) : m ? m.nome : idM, modo: reg.modo, L0: reg.L0, C0: reg.C0, t_um: reg.t_um, tubo: tubo }
+    });
+  });
+  candidatos.sort(function (a, b) { return a.ordem < b.ordem ? -1 : a.ordem > b.ordem ? 1 : 0; });
+  return candidatos.length ? candidatos[0].base : null;
+}
+
+// Os mesmos dados, mas enrolados noutro tubo. A espessura e os metros são os mesmos, por isso a área da coroa
+// também é: C² − c² mantém-se, e só muda a volta que o rolo novo teria.
+function comOutroTubo(base, tubo) {
+  var r = { modo: base.modo, L0: base.L0, C0: base.C0, t_um: base.t_um, tubo: tubo };
+  if (base.modo !== "espessura" && tubo !== base.tubo) {
+    r.C0 = Math.sqrt(base.C0 * base.C0 + Math.PI * Math.PI * (tubo * tubo - base.tubo * base.tubo));
+  }
+  return r;
 }
 
 // A volta (perímetro) a partir do que foi medido: se for diâmetro, multiplica por π.
@@ -776,6 +858,7 @@ function limparCalibracao(o) {
     quando: dataISO(o.quando)                                        // quando a calibração foi guardada
   };
   if (r.L0 === null && r.C0 === null && r.t_um === null && r.tubo === null) return null;   // vazia: não se guarda
+  if (typeof o.material === "string" && /^[a-z0-9-]{1,40}$/.test(o.material)) r.material = o.material;   // material a que a referência pertence (desde a versão 1.1)
   return r;
 }
 
@@ -1415,14 +1498,25 @@ function validarCopia(texto) {
     if (m.tuboDiametroMm > 0) return { valor: m.tuboDiametroMm, proprio: false, origem: "valor de origem desta ferramenta", quando: null };
     return null;                                                                     // por medir
   }
+  // Rolo da mesma família cujos dados se podem usar (ou null).
+  function baseAtual() {
+    return escolherBase(calibracoes, materialAtual().id, (inventarioAnterior ? inventarioAnterior.linhas : []).concat(contagem));
+  }
   // Dados do rolo novo em vigor. As contas usam sempre o que está GUARDADO, nunca o que está a ser escrito.
   function calGuardada() {
     if (modoExemplo) return EXEMPLO;
-    var reg = registoAtual(), ef = tuboEfetivo();
+    var reg = registoAtual(), ef = tuboEfetivo(), base = null;
+    if ((!roloCompleto(reg) || !ef) && !refEmFalta()) base = baseAtual();    // falta alguma coisa: vê se há dados de um rolo da mesma família
+    if (base && !roloCompleto(reg)) {                                        // rolo novo emprestado; o tubo só se não houver um próprio
+      var emp = comOutroTubo(base, ef ? ef.valor : base.tubo);
+      emp.base = base; emp.tuboProprio = !!ef; emp.quando = null;
+      return emp;
+    }
     return {
       modo: reg && reg.modo === "espessura" ? "espessura" : "nova",
       L0: reg ? reg.L0 : null, C0: reg ? reg.C0 : null, t_um: reg ? reg.t_um : null,
-      tubo: ef ? ef.valor : null,
+      tubo: ef ? ef.valor : base ? base.tubo : null,
+      tuboDe: !ef && base ? base.nome : "",                                  // só o tubo é emprestado
       quando: reg ? reg.quando : null
     };
   }
@@ -1443,9 +1537,11 @@ function validarCopia(texto) {
   }
   // Frases do resumo dos dados guardados.
   function textoTubo(cal) {
-    return cal.tubo > 0 ? "Tubo: Ø " + fmt1.format(cal.tubo) + " mm, de fora a fora" : "Tubo: por medir";
+    if (!(cal.tubo > 0)) return "Tubo: por medir";
+    return "Tubo: Ø " + fmt1.format(cal.tubo) + " mm, de fora a fora" + (cal.tuboDe ? " (o de «" + cal.tuboDe + "»)" : "");
   }
   function textoRolo(cal) {
+    if (cal.base) return textoRolo(cal.base);                               // emprestados: mostra o que foi mesmo medido
     if (cal.modo === "espessura") {
       if (!(cal.t_um > 0)) return "Espessura: por preencher";
       return "Espessura da ficha técnica: " + fmtN.format(cal.t_um) + " µm" + (cal.L0 > 0 ? " (rolo novo de " + fmtN.format(cal.L0) + " m)" : "");
@@ -1457,6 +1553,12 @@ function validarCopia(texto) {
   // Frase curta, junto ao resultado, a dizer com que dados as contas foram feitas.
   function textoContas(cal) {
     var tubo = "tubo Ø " + fmt1.format(cal.tubo) + " mm";
+    if (cal.base) {                                                         // dados emprestados: diz sempre de quem são
+      var b = cal.base;
+      var rolo = b.modo === "espessura" ? "espessura de " + fmtN.format(b.t_um) + " µm" : "rolo novo de " + fmtN.format(b.L0) + " m (diâmetro " + fmtN.format(b.C0 / Math.PI) + " mm)";
+      return "Este rolo não tem dados próprios. Contas feitas com os de «" + b.nome + "»: " + rolo + " e " + tubo + (cal.tuboProprio ? " (o deste rolo)" : "") + ".";
+    }
+    if (cal.tuboDe) tubo += " (o de «" + cal.tuboDe + "»)";
     if (cal.modo === "espessura") return "Contas feitas com a espessura da ficha técnica (" + fmtN.format(cal.t_um) + " µm) e " + tubo + ".";
     var medida = "diâmetro " + fmtN.format(cal.C0 / Math.PI);          // guarda-se a volta, mostra-se sempre o diâmetro
     return "Contas feitas com um rolo novo de " + fmtN.format(cal.L0) + " m (" + medida + " mm) e " + tubo + ".";
@@ -1464,6 +1566,7 @@ function validarCopia(texto) {
   // Para que material ou referência valem os dados.
   function textoAlvo() {
     var ref = refAtual();
+    if (ref && familiaDe(materialAtual().id) && !materialAtual().refObrigatoria) return "Estes dados valem para a referência " + ref + ". Para valerem para todos os rolos de «" + materialAtual().nome + "», apaga a referência antes de os guardar.";
     return ref ? "Estes dados valem para a referência " + ref + "." : "Estes dados valem para todos os rolos de «" + materialAtual().nome + "» sem referência escrita.";
   }
 
@@ -1560,7 +1663,7 @@ function validarCopia(texto) {
   }
   // Põe no formulário os dados guardados, prontos a corrigir.
   function preencherForm() {
-    var reg = registoAtual(), ef = tuboEfetivo(), m = materialAtual();
+    var reg = registoAtual(), ef = tuboEfetivo(), m = materialAtual(), base = ef ? null : baseAtual();
     var esp = !!reg && reg.modo === "espessura";
     $("cal-espessura").checked = esp;
     $("sem-rolo").open = esp;                                               // a alternativa só aparece aberta se estiver em uso
@@ -1570,7 +1673,7 @@ function validarCopia(texto) {
     c0Mostrado = c0Guardado ? paraCampo(c0Guardado / Math.PI, 2) : "";   // mostra-se o diâmetro
     $("cal-C0").value = c0Mostrado;
     $("cal-t").value = reg && reg.t_um > 0 ? paraCampo(reg.t_um, 1) : "";
-    $("tubo-origem").textContent = ef ? "Valor atual: " + ef.origem + (ef.quando ? " em " + dataCurta(ef.quando) : "") + "." : "De fora a fora, com 1 casa decimal.";
+    $("tubo-origem").textContent = ef ? "Valor atual: " + ef.origem + (ef.quando ? " em " + dataCurta(ef.quando) : "") + "." : base ? "Em uso: Ø " + fmt1.format(base.tubo) + " mm, o de «" + base.nome + "». Escreve aqui só se o tubo deste rolo for diferente." : "De fora a fora, com 1 casa decimal.";
     $("dados-alvo").textContent = textoAlvo();
     $("cancelar-dados").hidden = !calCompleta(calGuardada());               // só há para onde voltar se já houver dados completos
     mostrarLista($("cal-erros"), []);
@@ -1588,13 +1691,15 @@ function validarCopia(texto) {
     estado.className = "estado";
     if (modoExemplo) estado.textContent = "exemplo";
     else if (bloqueado) estado.textContent = "falta a referência";
+    else if (cal.base) { estado.textContent = "usa os de " + cal.base.nome; estado.className = "estado feita"; }
     else if (completa) { estado.textContent = "guardados" + (cal.quando ? " em " + dataCurta(cal.quando) : ""); estado.className = "estado feita"; }
     else estado.textContent = "por preencher";
     if (!$("dados-resumo").hidden) {
       $("res-tubo").textContent = textoTubo(cal);
       $("res-rolo").textContent = textoRolo(cal);
-      $("res-nota").textContent = modoExemplo ? "Valores de exemplo. Não estão guardados." : "Guardado " + ONDE + ". " + textoAlvo() + " Se houver um engano, carrega em «Alterar».";
+      $("res-nota").textContent = modoExemplo ? "Valores de exemplo. Não estão guardados." : cal.base ? "Este rolo não tem dados próprios: usa os de «" + cal.base.nome + "». Se o vinil ou o tubo forem diferentes, carrega em «Alterar» e escreve as medidas deste. Os dados de «" + cal.base.nome + "» não mudam." : "Guardado " + ONDE + ". " + textoAlvo() + " Se houver um engano, carrega em «Alterar».";
       $("res-acoes").hidden = modoExemplo;
+      $("apagar-dados").hidden = !registoAtual();                           // só se apagam dados próprios, nunca os emprestados
     }
     if (editar) preencherForm();
     $("cal-msg").textContent = "";
@@ -1654,14 +1759,15 @@ function validarCopia(texto) {
         reg.tubo = tubo; reg.tuboQuando = igual && ant.tuboQuando ? ant.tuboQuando : agora; reg.tuboOrigem = "medido no painel";
       }
     }
+    if (k.indexOf("ref:") === 0) reg.material = materialAtual().id;           // para se saber, mais tarde, de que material é esta referência
     var vazio = reg.L0 === null && reg.C0 === null && reg.t_um === null && reg.tubo === null;   // nada de útil para guardar
     var alt = {}; alt["calibracoes/" + k] = vazio ? null : reg;
     guardar(alt).then(function (r) {
       if (r === "falha") { mostrarLista($("cal-erros"), [MSG_FALHA]); return; }   // não gravou: o formulário fica como está
       aEditar = false;
       mostrarDados(); atualizar();
-      var falta = oQueFalta(calGuardada());
-      $("cal-msg").textContent = (falta.length ? "Guardado. Ainda falta: " + falta.join(", ") + "." : "Dados guardados. Já podes medir rolos deste material.") + aviso(r);
+      var cal = calGuardada(), falta = oQueFalta(cal), meio = cal.base && (reg.L0 > 0 || reg.C0 > 0 || reg.modo === "espessura");
+      $("cal-msg").textContent = (cal.base ? "Guardado. As contas usam o rolo novo de «" + cal.base.nome + "»" + (cal.tuboProprio ? ", com o tubo de Ø " + fmt1.format(cal.tubo) + " mm" : "") + "." + (meio ? " Para usarem o deste rolo, preenche os metros e o diâmetro." : "") : falta.length ? "Guardado. Ainda falta: " + falta.join(", ") + "." : "Dados guardados. Já podes medir rolos deste material.") + aviso(r);
     });
   }
   $("guardar-dados").addEventListener("click", guardarDados);
@@ -1686,15 +1792,16 @@ function validarCopia(texto) {
     var met = "diametro", diam = true, m = materialAtual();                // mede-se sempre pelo diâmetro
     $("remover-material").hidden = modoExemplo || m.proprio !== true;       // só os materiais adicionados se podem remover
     // referência
-    var limpa = limparRef($("ref").value), ref = refAtual(), notas = [];
+    var limpa = limparRef($("ref").value), ref = refAtual(), notas = [], cal = calGuardada();
     $("ref-opc").textContent = m.refObrigatoria === true ? "(obrigatória neste material)" : "(opcional)";
     if (ref && limpa !== ref) notas.push("Conta como " + ref + ".");
-    if (ref) notas.push("Os dados do rolo novo ficam guardados para esta referência.");
+    if (ref && cal.base) notas.push("Usa os dados do rolo novo de «" + cal.base.nome + "».");
+    else if (ref) notas.push("Os dados do rolo novo ficam guardados para esta referência.");
     else if (m.refObrigatoria === true) notas.push("Vem na etiqueta do rolo.");
     else notas.push("Escreve-a se este material tiver rolos de espessuras diferentes.");
     $("ref-nota").textContent = notas.join(" ");
     // cálculo (sempre com os dados GUARDADOS)
-    var cal = calGuardada(), avisos = [], bloqueado = refEmFalta();
+    var avisos = [], bloqueado = refEmFalta();
     var txtMedida = $("medida").value, medida = numero(txtMedida);
     var r = bloqueado ? { erro: "sem-referencia" } : calcular(met, medida, cal);
     var w = larguraAtual();
@@ -1722,12 +1829,12 @@ function validarCopia(texto) {
       $("r-metros").textContent = fmtM.format(seguro);                       // o número grande é o valor a registar
       var partes = [];
       if (isFinite(w)) partes.push(fmtM.format(areaDe(seguro, w)) + " m²");
-      if (isFinite(r.f)) partes.push(fmt0.format(Math.round(r.f * 100)) + " % de um rolo novo");
+      if (isFinite(r.f)) partes.push(fmt0.format(Math.round(r.f * 100)) + " % de um rolo novo" + (cal.base && cal.L0 > 0 ? " de " + fmtN.format(cal.L0) + " m" : ""));
       $("r-area").textContent = partes.join(" · ");
       var erroMedida = fmtN.format(CONFIG.erros.diametroMm) + " mm no diâmetro";
       $("r-margem").textContent = "Estimativa: " + fmtM.format(r.L) + " m. Entre " + fmtM.format(seguro) + " e " + fmtM.format(r.Lmax) + " m, contando com um erro de " + erroMedida + " e " + fmtN.format(CONFIG.erros.tuboMm) + " mm no tubo.";
       $("r-stock").textContent = "O valor a registar é o valor seguro: o limite de baixo, para o stock nunca ficar a mais.";
-      if (isFinite(r.f) && r.f > CONFIG.avisoFracao) avisos.push("Dá mais do que um rolo novo. Confirma a medida, o material e os dados do rolo novo.");
+      if (isFinite(r.f) && r.f > CONFIG.avisoFracao) avisos.push(cal.base ? "Dá mais do que o rolo novo de «" + cal.base.nome + "» (" + fmtN.format(cal.L0) + " m). Se este rolo trouxer mais metros de origem, está certo; senão, confirma a medida." : "Dá mais do que um rolo novo. Confirma a medida, o material e os dados do rolo novo.");
       if (r.Lmin <= 0) avisos.push("O rolo está quase no fim: a margem de erro chega ao tubo. Conta com 0 m no stock.");
       if (cal.modo === "espessura" && !modoExemplo) avisos.push("Contas feitas pela espessura da ficha técnica: pode dar metros a mais. Mede um rolo novo quando puderes.");
       if (!isFinite(w) && !modoExemplo && larguraLivre() && $("largura-livre").value.trim() !== "") avisos.push(mensagemIntervalo("largura", false));
@@ -2113,7 +2220,7 @@ function validarCopia(texto) {
   $("largura-livre").addEventListener("input", atualizar);
   $("ref").addEventListener("input", function () {
     var idMat = materialDaRef($("ref").value);                              // a referência pertence a um material conhecido?
-    if (idMat && idMat !== materialId) { materialId = idMat; $("material").value = idMat; fecharNovoMaterial(); preencherLarguras(); }
+    if (idMat && idMat !== materialId && CONFIG.materiaisFixos.indexOf(materialId) < 0) { materialId = idMat; $("material").value = idMat; fecharNovoMaterial(); preencherLarguras(); }
     aEditar = false; mostrarDados(); atualizar();
   });
   $("medida").addEventListener("input", atualizar);
