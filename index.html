@@ -154,6 +154,10 @@ details.recolhivel[open] > summary { margin-bottom: 10px; }
 .alternativa { margin-top: 16px; border-top: 1px solid var(--linha); padding-top: 4px; }
 .alternativa > summary { cursor: pointer; font-weight: 650; min-height: 48px; display: flex; align-items: center; color: var(--tinta-2); }
 .caixa { display: flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 650; cursor: pointer; }
+.fechado-caixa { margin-top: 10px; }
+.fechado-campos { margin-top: 12px; }
+.painel.sem-desenho { grid-template-columns: minmax(0, 1fr); }
+.painel.sem-desenho .corte { display: none; }
 .caixa input { width: 24px; height: 24px; flex: none; accent-color: var(--acento); }
 #cal-erros { margin-top: 16px; }
 .calibracao[data-cal="espessura"] .so-nova { display: none; }
@@ -246,6 +250,18 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
         <small id="ref-nota" class="nota"></small>
       </div>
     </div>
+    <!-- Rolo ainda fechado: não se mede, regista-se o que diz a etiqueta. -->
+    <label class="caixa fechado-caixa"><input type="checkbox" id="fechado"><span>Rolo por abrir (não medir)</span></label>
+    <div id="fechado-campos" class="campos fechado-campos" hidden>
+      <div class="campo">
+        <label for="fechado-metros">Metros da etiqueta</label>
+        <div class="com-unidade"><input id="fechado-metros" type="text" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="ex.: 50"><span>m</span></div>
+      </div>
+      <div class="campo">
+        <label for="fechado-quantos">Quantos rolos iguais</label>
+        <div class="com-unidade"><input id="fechado-quantos" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="ex.: 3"><span>rolos</span></div>
+      </div>
+    </div>
     <!-- Ilustração: mostra só ONDE se mede. Não tem números nem escala. -->
     <figure class="ilustracao" id="fig-diametro">
       <svg viewBox="0 0 320 134" role="img" aria-label="Rolo visto de topo com a medida a passar pelo centro do tubo">
@@ -261,14 +277,14 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
       <figcaption>Mede de um lado ao outro, a passar pelo centro do tubo.</figcaption>
     </figure>
 
-    <div class="campo medida">
+    <div class="campo medida" id="medida-caixa">
       <label for="medida">Diâmetro do rolo</label>
       <div class="com-unidade"><input id="medida" type="text" inputmode="decimal" autocomplete="off" maxlength="12"><span id="medida-unidade">mm</span></div>
       <small class="nota">Em milímetros: 12 cm = 120 mm.</small>
     </div>
 
     <!-- O resultado fica logo abaixo da medida, para se ver enquanto se escreve (também no telemóvel). -->
-    <div class="painel" role="group" aria-label="Resultado">
+    <div class="painel" id="painel" role="group" aria-label="Resultado">
       <div class="corte"><svg id="corte" viewBox="0 0 240 240" role="img" aria-label="Corte do rolo: tubo, material que resta e tamanho de um rolo novo"></svg></div>
       <div class="resultado" aria-live="polite">
         <p class="rotulo-resultado">Metros a registar no stock</p>
@@ -385,7 +401,7 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
        (por dentro, o código continua a chamar-lhe «contagem») -->
   <details id="contagem" class="cartao recolhivel">
     <summary><span>Inventário</span> <span id="contagem-n" class="estado"></span></summary>
-    <p class="nota">Para o inventário anual. Junta aqui os rolos que fores medindo. No fim, carrega em «Novo inventário»: este fica guardado em PDF ou Excel e começas outro de raiz.</p>
+    <p class="nota">Para o inventário anual. Junta aqui os rolos que fores medindo. Os que estão por abrir não se medem: marca «Rolo por abrir» e escreve os metros da etiqueta. No fim, carrega em «Novo inventário»: este fica guardado em PDF ou Excel e começas outro de raiz.</p>
     <div class="tabela-caixa">
       <table>
         <thead><tr><th>Data</th><th>Material</th><th>Ref.</th><th class="n">Largura</th><th class="n">A registar (m)</th><th class="n">Estimativa (m)</th><th class="n">m²</th><th><span class="visualmente-oculto">Apagar</span></th></tr></thead>
@@ -498,7 +514,7 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
    em vez de inventar um valor por defeito.
    --------------------------------------------------------------------------- */
 var CONFIG = {
-  versao: "1.1",                 // versão mostrada no rodapé
+  versao: "1.2",                 // versão mostrada no rodapé
   dataVersao: "2026-12-28",      // data da versão (ano-mês-dia)
 
   // Lista de materiais.
@@ -560,7 +576,8 @@ var CONFIG = {
     t_um:    { min: 20,  max: 3000, nome: "Espessura",                 un: "µm" },
     largura: { min: 100, max: 5000, nome: "Largura",                   un: "mm" },
     medida:  { min: 60,  max: 4000, nome: "Volta do rolo",             un: "mm" },
-    metros:  { min: 0,   max: 3000, nome: "Metros",                    un: "m"  }
+    metros:  { min: 0,   max: 3000, nome: "Metros",                    un: "m"  },
+    etiqueta:{ min: 1,   max: 2000, nome: "Metros da etiqueta",        un: "m"  }
   },
 
   // Base de dados partilhada (Google Firebase). Com isto preenchido, todos veem os mesmos dados e a página pede a conta Google.
@@ -576,6 +593,7 @@ var CONFIG = {
   casasDecimais: 2,         // casas decimais dos metros (valor seguro arredondado por defeito)
   avisoFracao: 1.03,        // acima de 103 % de um rolo novo, pede para confirmar
   maxLinhas: 2000,          // limite de linhas num inventário
+  maxIguais: 100,           // máximo de rolos iguais, por abrir, juntados de uma vez
   maxMateriais: 50,         // limite de materiais adicionados pelo operador
   maxBytesCopia: 1048576    // tamanho máximo de uma cópia de segurança importada (1 MB)
 };
@@ -784,6 +802,38 @@ function areaDe(metros, larguraMm) {
   return metros * larguraMm / 1000;
 }
 
+// Rolo por abrir: lê os metros da etiqueta e quantos rolos iguais há.
+// Devolve { metros, quantos } ou { erro: "sem-metros" | "metros-texto" | "metros-fora" | "sem-quantos" | "quantos-mal" }.
+function lerPorAbrir(txtMetros, txtQuantos) {
+  var tM = String(txtMetros == null ? "" : txtMetros).trim(), tQ = String(txtQuantos == null ? "" : txtQuantos).trim();
+  if (!tM) return { erro: "sem-metros" };                                // ainda não escreveu os metros
+  var m = numero(tM);
+  if (!isFinite(m)) return { erro: "metros-texto" };                     // não é um número
+  if (!noIntervalo(m, "etiqueta")) return { erro: "metros-fora" };       // fora do que um rolo pode ter
+  var p = Math.pow(10, CONFIG.casasDecimais);
+  m = Math.round(m * p) / p;                                             // as mesmas casas decimais dos outros rolos
+  if (!tQ) return { erro: "sem-quantos", metros: m };                    // falta dizer quantos rolos são
+  if (!/^\d{1,3}$/.test(tQ) || Number(tQ) < 1 || Number(tQ) > CONFIG.maxIguais) return { erro: "quantos-mal", metros: m };   // só números inteiros
+  return { metros: m, quantos: Number(tQ) };
+}
+
+// Linhas do inventário para rolos por abrir: uma por rolo, com os metros da etiqueta e sem margem de erro.
+// Cada linha leva a sua hora (1 ms de diferença): ao importar uma cópia, linhas iguais com a mesma hora contam como repetidas.
+function linhasPorAbrir(dados, quantos, agoraMs, novoId) {
+  var linhas = [];
+  for (var i = 0; i < quantos; i++) {
+    linhas.push({ id: novoId("l"), quando: new Date(agoraMs + i).toISOString(), material: dados.material, ref: dados.ref, largura: dados.largura, metros: dados.metros, seguro: dados.metros, porAbrir: true });
+  }
+  return linhas;
+}
+
+// Cópia de uma linha do inventário com um certo identificador (só os campos conhecidos).
+function copiarLinha(l, id) {
+  var c = { id: id, quando: l.quando, material: l.material, ref: l.ref, largura: l.largura, metros: l.metros, seguro: l.seguro };
+  if (l.porAbrir === true) c.porAbrir = true;
+  return c;
+}
+
 // Célula de CSV segura: trava fórmulas injetadas (=, +, -, @, tabulação, CR) e escapa aspas e separadores.
 function celulaCSV(v) {
   var s = String(v == null ? "" : v);                                    // tudo passa a texto
@@ -808,11 +858,12 @@ function dataLocal(iso) {
 
 // Texto completo do CSV da contagem (cabeçalho + uma linha por rolo).
 function textoCSV(contagem, quebra) {
-  var linhas = ["data;material;referencia;largura_mm;metros_estimados;metros_seguros;m2_seguros"];   // cabeçalho fixo
+  var linhas = ["data;material;referencia;largura_mm;metros_estimados;metros_seguros;m2_seguros;estado"];   // cabeçalho fixo
   contagem.forEach(function (l) {                                        // uma linha por rolo
     linhas.push([
       dataLocal(l.quando), l.material, l.ref || "", String(l.largura),
-      decimalCSV(l.metros), decimalCSV(l.seguro), decimalCSV(areaDe(l.seguro, l.largura))
+      decimalCSV(l.metros), decimalCSV(l.seguro), decimalCSV(areaDe(l.seguro, l.largura)),
+      l.porAbrir === true ? "por abrir" : "medido"
     ].map(celulaCSV).join(";"));                                         // cada célula passa pela proteção
   });
   return linhas.join(quebra || "\n");
@@ -890,6 +941,7 @@ function limparContagem(lista) {
     };
     if (!linha.quando || !linha.material || linha.largura === null || linha.metros === null || linha.seguro === null) { ignorados++; return; }
     if (typeof l.id === "string" && /^[a-z0-9-]{4,32}$/.test(l.id)) linha.id = l.id;   // identificador da linha (as linhas antigas não têm)
+    if (l.porAbrir === true) linha.porAbrir = true;                            // rolo fechado: metros da etiqueta, sem medição
     dados.push(linha);                                                         // linha boa
   });
   if (dados.length > CONFIG.maxLinhas) {                                       // acima do limite ficam só as mais recentes
@@ -1023,16 +1075,16 @@ function pdfInventario(nome, linhas, quando, emCurso) {
   novaPagina();
   y -= 14; texto(M, y, pdfCortar(nome, LARG - 2 * M, 16, true), 16, true);
   y -= 18; texto(M, y, "Parcigraf · Medição de Rolo · " + (emCurso ? "inventário em curso, descarregado em " : "fechado em ") + dataLocal(quando), 9);
-  if (datas.length) { y -= 13; texto(M, y, "Rolos medidos entre " + dataLocal(datas[0]).slice(0, 10) + " e " + dataLocal(datas[datas.length - 1]).slice(0, 10) + ".", 9); }
+  if (datas.length) { y -= 13; texto(M, y, "Rolos registados entre " + dataLocal(datas[0]).slice(0, 10) + " e " + dataLocal(datas[datas.length - 1]).slice(0, 10) + ".", 9); }
   y -= 18; texto(M, y, (linhas.length === 1 ? "1 rolo" : linhas.length + " rolos") + " · " + decimalCSV(somaM) + " m a registar · " + decimalCSV(somaM2) + " m²", 11, true);
   y -= 8; risco(y, 1.2);
   y -= 24; texto(M, y, "Totais por material, referência e largura", 11, true); y -= 18;
   tabela([{ t: "Material", w: 180 }, { t: "Ref.", w: 85 }, { t: "Largura (mm)", w: 60, d: true }, { t: "Rolos", w: 40, d: true }, { t: "A registar (m)", w: 80, d: true }, { t: "m²", w: 70, d: true }],
     totais.map(function (g) { return [g.material, g.ref, String(g.largura), String(g.n), decimalCSV(g.m), decimalCSV(g.m2)]; }));
   if (y < M + 90) novaPagina();
-  y -= 10; texto(M, y, "Rolos medidos", 11, true); y -= 18;
+  y -= 10; texto(M, y, "Rolos deste inventário", 11, true); y -= 18;
   tabela([{ t: "Data", w: 82 }, { t: "Material", w: 145 }, { t: "Ref.", w: 70 }, { t: "Largura (mm)", w: 58, d: true }, { t: "A registar (m)", w: 64, d: true }, { t: "Estimativa (m)", w: 60, d: true }, { t: "m²", w: 36, d: true }],
-    linhas.map(function (l) { return [dataLocal(l.quando), l.material, l.ref || "", String(l.largura), decimalCSV(l.seguro), decimalCSV(l.metros), decimalCSV(areaDe(l.seguro, l.largura))]; }));
+    linhas.map(function (l) { return [dataLocal(l.quando), l.material, l.ref || "", String(l.largura), decimalCSV(l.seguro), l.porAbrir === true ? "por abrir" : decimalCSV(l.metros), decimalCSV(areaDe(l.seguro, l.largura))]; }));
   paginas.forEach(function (p, i) {                                      // rodapé de cada folha
     ops = p;
     texto(M, M - 16, pdfCortar(nome, 330, 8, false), 8);
@@ -1787,7 +1839,49 @@ function validarCopia(texto) {
     $(vazios.length ? vazios[0] : "cal-tubo").focus();
   });
 
+  // ---------- rolo por abrir: regista-se o que diz a etiqueta, sem medir ----------
+  function estaPorAbrir() { return !modoExemplo && $("fechado").checked; }
+  // Mostra só os campos que interessam: medir (diâmetro) ou etiqueta (metros e quantidade).
+  function ajustarPorAbrir() {
+    var sim = estaPorAbrir();
+    $("fechado-campos").hidden = !sim;
+    ["fig-diametro", "medida-caixa", "dados"].forEach(function (id) { $(id).hidden = sim; });
+    $("painel").className = sim ? "painel sem-desenho" : "painel";
+    return sim;
+  }
+  // Resultado de um rolo por abrir. Não usa os dados do rolo novo: serve para materiais nunca medidos.
+  function atualizarPorAbrir(m, ref, notas) {
+    var w = larguraAtual(), r = lerPorAbrir($("fechado-metros").value, $("fechado-quantos").value), avisos = [], motivo = "";
+    if (!ref && m.refObrigatoria === true) notas.push("Vem na etiqueta do rolo.");
+    $("ref-nota").textContent = notas.join(" ");
+    if (r.erro === "metros-texto") avisos.push("Metros da etiqueta" + MSG_ALGARISMOS);
+    if (r.erro === "metros-fora") avisos.push(mensagemIntervalo("etiqueta", false));
+    if (r.erro === "quantos-mal") avisos.push("Quantos rolos iguais: escreve um número inteiro, de 1 a " + CONFIG.maxIguais + ".");
+    if (!isFinite(w) && larguraLivre() && $("largura-livre").value.trim() !== "") avisos.push(mensagemIntervalo("largura", false));
+    var n = r.quantos || 0;
+    $("r-contexto").textContent = m.nome + (ref ? " " + ref : "") + (isFinite(w) ? " · " + fmt0.format(w) + " mm" : "");
+    $("r-metros").textContent = r.metros > 0 ? fmtM.format(r.metros * (n || 1)) : "—";
+    var partes = [];
+    if (r.metros > 0 && isFinite(w)) partes.push(fmtM.format(areaDe(r.metros * (n || 1), w)) + " m²");
+    if (n > 1) partes.push(n + " rolos de " + fmtN.format(r.metros) + " m");
+    $("r-area").textContent = partes.join(" · ");
+    $("r-margem").textContent = r.metros > 0 ? "Metros da etiqueta, sem margem de erro." : "";
+    $("r-stock").textContent = ""; $("r-dados").textContent = ""; $("ir-dados").hidden = true;
+    mostrarLista($("aviso"), avisos);
+    if (refEmFalta()) motivo = "falta a referência do rolo";
+    else if (!isFinite(w)) motivo = "falta a largura do rolo (em mm)";
+    else if (!(r.metros > 0)) motivo = "faltam os metros da etiqueta";
+    else if (!n) motivo = "falta dizer quantos rolos iguais são";
+    ultimo = motivo ? null : { w: w, metros: r.metros, quantos: n };
+    $("demo").hidden = true;
+    $("juntar").disabled = !ultimo;
+    $("juntar").textContent = n > 1 ? "Juntar " + n + " rolos ao inventário" : TXT_JUNTAR;
+    $("juntar-motivo").textContent = motivo ? "Para juntar, " + motivo + "." : "";
+    gravar(CH_PREF, { material: materialId, largura: $("largura").value, larguraLivre: $("largura-livre").value });
+  }
+
   // ---------- resultado ----------
+  var TXT_JUNTAR = $("juntar").textContent;                                 // «Juntar ao inventário»
   function atualizar() {
     var met = "diametro", diam = true, m = materialAtual();                // mede-se sempre pelo diâmetro
     $("remover-material").hidden = modoExemplo || m.proprio !== true;       // só os materiais adicionados se podem remover
@@ -1795,6 +1889,8 @@ function validarCopia(texto) {
     var limpa = limparRef($("ref").value), ref = refAtual(), notas = [], cal = calGuardada();
     $("ref-opc").textContent = m.refObrigatoria === true ? "(obrigatória neste material)" : "(opcional)";
     if (ref && limpa !== ref) notas.push("Conta como " + ref + ".");
+    if (ajustarPorAbrir()) { atualizarPorAbrir(m, ref, notas); return; }     // rolo fechado: não há nada para calcular
+    $("juntar").textContent = TXT_JUNTAR;
     if (ref && cal.base) notas.push("Usa os dados do rolo novo de «" + cal.base.nome + "».");
     else if (ref) notas.push("Os dados do rolo novo ficam guardados para esta referência.");
     else if (m.refObrigatoria === true) notas.push("Vem na etiqueta do rolo.");
@@ -1858,6 +1954,7 @@ function validarCopia(texto) {
   // ---------- exemplo ----------
   function entrarNoExemplo() {
     modoExemplo = true; aEditar = false;
+    $("fechado").checked = false;                                           // o exemplo é de um rolo aberto
     $("medida").value = EXEMPLO_MEDIDA;
     mostrarDados(); atualizar();
   }
@@ -1908,7 +2005,7 @@ function validarCopia(texto) {
     if (!contagem.length) {
       var trV = document.createElement("tr"); trV.className = "vazio";
       var tdV = document.createElement("td"); tdV.colSpan = 8;
-      tdV.textContent = "Ainda não há rolos neste inventário. Mede um e carrega em «Juntar ao inventário».";
+      tdV.textContent = "Ainda não há rolos neste inventário. Mede um, ou marca «Rolo por abrir», e carrega em «Juntar ao inventário».";
       trV.appendChild(tdV); corpo.appendChild(trV);
     }
     contagem.slice().reverse().forEach(function (l, iInv) {                 // o mais recente primeiro
@@ -1916,7 +2013,7 @@ function validarCopia(texto) {
       var tr = document.createElement("tr");
       celula(tr, dataLocal(l.quando)); celula(tr, l.material); celula(tr, l.ref || "");
       celula(tr, fmt0.format(l.largura) + " mm", true); celula(tr, fmtM.format(l.seguro), true);
-      celula(tr, fmtM.format(l.metros), true); celula(tr, fmtM.format(areaDe(l.seguro, l.largura)), true);
+      celula(tr, l.porAbrir === true ? "por abrir" : fmtM.format(l.metros), true); celula(tr, fmtM.format(areaDe(l.seguro, l.largura)), true);
       var tdA = document.createElement("td"), bA = document.createElement("button");
       bA.type = "button"; bA.className = "apagar"; bA.textContent = "✕";
       bA.setAttribute("aria-label", "Apagar este rolo do inventário");
@@ -1944,24 +2041,31 @@ function validarCopia(texto) {
     if (!n) { $("csv-caixa").hidden = true; $("novo-inv").hidden = true; }
     mostrarAnterior();
   }
+  var aJuntar = false;                                                      // true enquanto se espera pela gravação (dois toques não juntam a dobrar)
   $("juntar").addEventListener("click", function () {
-    if (modoExemplo || !ultimo || !isFinite(ultimo.w)) return;
-    if (contagem.length >= CONFIG.maxLinhas) {                              // nunca se apagam linhas antigas às escondidas
-      $("acoes-msg").textContent = "O inventário chegou às " + CONFIG.maxLinhas + " linhas. Carrega em «Novo inventário» para guardar este e começar outro.";
+    if (aJuntar || modoExemplo || !ultimo || !isFinite(ultimo.w)) return;
+    var fechado = estaPorAbrir(), n = fechado ? ultimo.quantos : 1;
+    if (contagem.length + n > CONFIG.maxLinhas) {                           // nunca se apagam linhas antigas às escondidas
+      $("acoes-msg").textContent = (n > 1 ? "Não cabem mais " + n + " rolos: o limite são " : "O inventário chegou às ") + CONFIG.maxLinhas + " linhas. Carrega em «Novo inventário» para guardar este e começar outro.";
       $("juntar-motivo").textContent = $("acoes-msg").textContent;
       return;
     }
-    var p = Math.pow(10, CASAS), id = novoId("l");
-    var linha = { id: id, quando: new Date().toISOString(), material: materialAtual().nome, ref: refAtual(), largura: ultimo.w, metros: Math.round(ultimo.L * p) / p, seguro: ultimo.seguro };
-    var alt = {}; alt["inventario/" + id] = linha;                          // só esta linha é enviada: não mexe nas dos colegas
-    $("juntar").disabled = true;                                            // evita juntar duas vezes com dois toques seguidos
+    var p = Math.pow(10, CASAS), alt = {};                                  // só as linhas novas são enviadas: não mexe nas dos colegas
+    var linhas = fechado
+      ? linhasPorAbrir({ material: materialAtual().nome, ref: refAtual(), largura: ultimo.w, metros: ultimo.metros }, n, Date.now(), novoId)
+      : [{ id: novoId("l"), quando: new Date().toISOString(), material: materialAtual().nome, ref: refAtual(), largura: ultimo.w, metros: Math.round(ultimo.L * p) / p, seguro: ultimo.seguro }];
+    linhas.forEach(function (l) { alt["inventario/" + l.id] = l; });
+    $("juntar").disabled = true; aJuntar = true;                            // evita juntar duas vezes com dois toques seguidos
     guardar(alt).then(function (r) {
+      aJuntar = false;
       if (r === "falha") { $("juntar").disabled = false; $("juntar-motivo").textContent = MSG_FALHA; return; }
       desenharContagem();
       $("contagem").open = true;                                            // mostra a lista onde o rolo foi parar
-      $("medida").value = ""; $("medida").focus(); atualizar();            // pronto para o rolo seguinte
-      $("acoes-msg").textContent = "Rolo juntado ao inventário." + aviso(r);
-      $("juntar-motivo").textContent = "Rolo juntado ao inventário (" + contagem.length + " no total). Podes medir o seguinte." + aviso(r);
+      var campo = fechado ? "fechado-quantos" : "medida";                   // os metros da etiqueta ficam: costumam ser iguais no rolo seguinte
+      $(campo).value = ""; $(campo).focus(); atualizar();                   // pronto para o rolo seguinte
+      var feito = n === 1 ? "Rolo juntado ao inventário" : n + " rolos juntados ao inventário";
+      $("acoes-msg").textContent = feito + "." + aviso(r);
+      $("juntar-motivo").textContent = feito + " (" + contagem.length + " no total). " + (fechado ? "Podes registar o seguinte." : "Podes medir o seguinte.") + aviso(r);
     });
   });
 
@@ -2114,7 +2218,7 @@ function validarCopia(texto) {
       vistas[marca(l)] = true;
       if (livres <= 0) { fora++; return; }
       var id = l.id && !tem(estado.inventario, l.id) ? l.id : novoId("l");
-      alt["inventario/" + id] = { id: id, quando: l.quando, material: l.material, ref: l.ref, largura: l.largura, metros: l.metros, seguro: l.seguro };
+      alt["inventario/" + id] = copiarLinha(l, id);
       livres--;
     });
     return { alt: alt, fora: fora };
@@ -2137,7 +2241,7 @@ function validarCopia(texto) {
   var reporSubstituir = doisToques($("importar-substituir"), "Carrega outra vez para substituir tudo", function () {
     if (!copiaPendente) return;
     var linhas = copiaPendente.contagem.map(function (l) {                  // todas as linhas ficam com identificador
-      return { id: l.id || novoId("l"), quando: l.quando, material: l.material, ref: l.ref, largura: l.largura, metros: l.metros, seguro: l.seguro };
+      return copiarLinha(l, l.id || novoId("l"));
     });
     concluirImportacao({ calibracoes: copiaPendente.calibracoes, materiais: paraMapa(copiaPendente.materiais), inventario: paraMapa(linhas), anterior: copiaPendente.anterior },
       "Dados substituídos pelos da cópia." + (NUVEM ? " A alteração vale para toda a equipa." : ""));
@@ -2224,6 +2328,9 @@ function validarCopia(texto) {
     aEditar = false; mostrarDados(); atualizar();
   });
   $("medida").addEventListener("input", atualizar);
+  $("fechado").addEventListener("change", atualizar);
+  $("fechado-metros").addEventListener("input", atualizar);
+  $("fechado-quantos").addEventListener("input", atualizar);
 
   // ---------- base partilhada: ecrã de entrada, ligação e novidades dos colegas ----------
   var ecraPronto = false;
