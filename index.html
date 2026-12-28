@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <!-- Política de segurança: só corre o código e os estilos escritos neste ficheiro. As únicas ligações permitidas são à base de dados partilhada (Google Firebase): confirmar a conta Google, renovar a sessão e ler ou gravar os dados. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://*.firebasedatabase.app https://*.firebaseio.com; base-uri 'none'; form-action 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="referrer" content="no-referrer">
 <title>Medição de Rolo — Parcigraf</title>
 <style>
@@ -196,6 +196,81 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
   .area { font-size: 1.05rem; }
   .btn-principal { max-width: none; }
 }
+/* ---------- peças que só existem no telemóvel, e peças que lá ficam recolhidas ---------- */
+.so-tlm { display: none; }
+.c-resumo { display: none; }
+details.recolhe > summary { display: none; }
+.topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+@media (max-width: 600px) {
+  .pagina { padding: 12px 12px 40px; }
+  h1 { font-size: 1.45rem; }
+  .marca, .entrada, #t-medir, #exemplo, #ref-opc, #ref-nota, #contagem > .nota { display: none; }
+  #app { margin-top: 6px; }
+  .barra { font-size: .85rem; margin: -10px 0 0; }
+  .cartao { padding: 14px; }
+  .so-tlm { display: block; }
+  /* Medir ou Por abrir: dois botões grandes no lugar da caixa pequena */
+  .fechado-caixa { display: none; }
+  .modos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+  .modo { font: inherit; font-weight: 750; line-height: 1.15; min-height: 56px; padding: 6px 8px; border-radius: 12px; border: 2px solid var(--linha); background: transparent; color: var(--tinta-2); cursor: pointer; }
+  .modo small { display: block; font-weight: 500; font-size: .8rem; }
+  .modo[aria-pressed="true"] { border-color: var(--tinta); background: var(--tinta); color: var(--fundo); }
+  /* últimos rolos: uma fila que se arrasta com o dedo */
+  .rotulo-mini { font-weight: 650; font-size: .92rem; color: var(--tinta-2); margin-bottom: 4px; }
+  .recentes { display: flex; gap: 8px; overflow-x: auto; margin: 0 -14px 12px; padding: 3px 14px; }
+  .recente { flex: none; max-width: 170px; font: inherit; line-height: 1.2; text-align: left; min-height: 52px; padding: 6px 12px; border-radius: 12px; border: 1.5px solid var(--linha); background: var(--fundo); color: var(--tinta); cursor: pointer; }
+  .recente b, .recente small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recente small { color: var(--tinta-2); }
+  /* material a toda a largura; largura e referência lado a lado */
+  #campos-rolo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  #campos-rolo > .campo:first-child { grid-column: 1 / -1; }
+  .fechado-campos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  .com-unidade span { padding: 0 10px; }
+  .campo label { margin-bottom: 3px; }
+  #largura[hidden] + #largura-livre-caixa { margin-top: 0; }
+  .medida { margin-top: 12px; }
+  .medida input { min-height: 60px; }
+  /* as explicações passam para baixo dos campos, para a medida ficar logo à vista */
+  #cartao-medir { display: flex; flex-direction: column; }
+  #fig-diametro, #conta { order: 1; }
+  .barra-juntar { order: 2; }
+  details.recolhe > summary { display: flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 650; color: var(--tinta-2); text-decoration: underline; list-style: none; }
+  details.recolhe > summary::-webkit-details-marker { display: none; }
+  .aviso:not(:empty) { margin: 10px 0; }
+  .painel { margin: 0 0 8px; padding-top: 4px; border-top: 0; }
+  /* barra com o resultado e o botão, sempre à vista enquanto se preenche o rolo */
+  .barra-juntar { position: sticky; bottom: 0; z-index: 2; margin: 8px -14px -14px; padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--cartao); border-top: 1.5px solid var(--linha); border-radius: 0 0 15px 15px; }
+  .barra-valor { font-weight: 650; color: var(--tinta-2); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .barra-valor b { font-size: 1.7rem; font-weight: 800; color: var(--tinta); margin-right: 8px; }
+  .barra-juntar .acoes { margin-top: 6px; gap: 8px; flex-wrap: nowrap; }
+  .barra-juntar .btn { padding: 8px 14px; line-height: 1.15; }
+  .barra-juntar #juntar { flex: 1 1 auto; }
+  .barra-juntar #desfazer { flex: none; }
+  /* inventário: uma linha curta por rolo, com os m² em destaque */
+  #contagem .tabela-caixa { overflow: visible; }
+  #contagem .lista { max-height: 60vh; overflow-y: auto; }
+  #contagem table, #contagem tbody { display: block; }
+  #contagem thead { display: none; }
+  #contagem tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--linha); }
+  #contagem td { display: none; border: 0; padding: 0; white-space: normal; text-align: left; }
+  #contagem td.c-mat { display: block; grid-area: 1 / 1; font-weight: 650; line-height: 1.25; }
+  #contagem td.c-resumo { display: block; grid-area: 2 / 1; font-size: .9rem; color: var(--tinta-2); line-height: 1.25; }
+  #contagem td.c-m2 { display: block; grid-area: 1 / 2 / 3 / 3; font-weight: 800; font-size: 1.15rem; white-space: nowrap; }
+  #contagem td.c-m2::after { content: " m²"; font-size: .8em; font-weight: 650; color: var(--tinta-2); }
+  #contagem td.c-apagar { display: block; grid-area: 1 / 3 / 3 / 4; }
+  #contagem .vazio td { display: block; grid-column: 1 / -1; }
+  #contagem .acoes .btn { flex: 1 1 140px; padding: 10px 12px; }
+}
+
+/* ---------- mini tutorial ---------- */
+.tutorial { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; border: 1.5px solid var(--linha); border-radius: 18px; padding: 20px; background: var(--cartao); color: var(--tinta); }
+.tutorial::backdrop { background: rgba(0, 0, 0, .55); }
+.tut h2 { margin: 2px 0 8px; }
+.tut p + p { margin-top: 8px; }
+.tut svg { display: block; width: 100%; max-width: 260px; height: auto; margin: 0 auto 10px; }
+.tut-passo { color: var(--tinta-2); font-weight: 650; font-size: .92rem; }
+.tutorial .acoes .btn-principal { width: auto; flex: 1 1 auto; }
+
 /* quem pediu menos movimento no sistema não vê transições */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -204,26 +279,48 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
 <main class="pagina">
   <header>
     <p class="marca">Parcigraf</p>
-    <h1>Medição de Rolo</h1>
+    <div class="topo"><h1>Medição de Rolo</h1> <button id="ver-tutorial" class="btn-texto" type="button">Como se usa</button></div>
     <p class="entrada">Quanto resta no rolo? Mede o diâmetro do rolo com uma fita métrica ou uma régua. Não é preciso desenrolar.</p>
   </header>
 
   <!-- Entrada com a conta Google: só aparece quando a página está ligada à base de dados partilhada. -->
   <section id="porta" class="cartao" aria-labelledby="t-porta" hidden>
     <h2 id="t-porta">Entrar</h2>
-    <p class="nota">Entra com a tua conta Google. Só entram as contas da equipa; os dados são partilhados por todos.</p>
-    <div class="acoes juntas">
-      <button id="entrar" class="btn btn-principal btn-auto" type="button">Entrar com Google</button>
+    <div id="porta-google">
+      <p class="nota">Entra com a tua conta Google. Só entram as contas da equipa; os dados são partilhados por todos.</p>
+      <p id="porta-nota-qr" class="nota" hidden></p>
+      <div class="acoes juntas">
+        <button id="entrar" class="btn btn-principal btn-auto" type="button">Entrar com Google</button>
+      </div>
+    </div>
+    <!-- Quem entrou pelo QR temporário não precisa de conta: só pode ter de tentar outra vez, se faltar a rede. -->
+    <div id="porta-qr" hidden>
+      <p class="nota">Entraste pelo QR do inventário: não precisas de conta.</p>
+      <div class="acoes juntas">
+        <button id="tentar" class="btn btn-principal btn-auto" type="button">Tentar outra vez</button>
+      </div>
     </div>
     <div id="porta-msg" class="aviso" role="alert"></div>
   </section>
 
   <div id="app" hidden>
   <div id="barra-nuvem" class="barra" hidden><span id="estado-nuvem" role="status"></span> <button id="sair" class="btn-texto" type="button">Sair</button></div>
+  <p id="nota-qr" class="aviso" hidden></p>
 
-  <section class="cartao" aria-labelledby="t-medir">
+  <section id="cartao-medir" class="cartao" aria-labelledby="t-medir">
     <h2 id="t-medir">Medir</h2>
-    <div class="campos">
+    <!-- Só no telemóvel: dois botões grandes (fazem o mesmo que a caixa «Rolo por abrir») e os últimos rolos usados. -->
+    <div class="modos so-tlm" role="group" aria-label="Como está o rolo">
+      <button id="modo-medir" class="modo" type="button" aria-pressed="true">Medir<small>rolo aberto</small></button>
+      <button id="modo-fechado" class="modo" type="button" aria-pressed="false">Por abrir<small>não se mede</small></button>
+    </div>
+    <div class="so-tlm">
+      <div id="recentes-caixa" hidden>
+        <p id="t-recentes" class="rotulo-mini">Últimos rolos: um toque preenche tudo</p>
+        <div id="recentes" class="recentes" role="group" aria-labelledby="t-recentes"></div>
+      </div>
+    </div>
+    <div class="campos" id="campos-rolo">
       <div class="campo">
         <label for="material">Material</label>
         <select id="material"></select>
@@ -263,8 +360,10 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
       </div>
     </div>
     <!-- Ilustração: mostra só ONDE se mede. Não tem números nem escala. -->
-    <figure class="ilustracao" id="fig-diametro">
-      <svg viewBox="0 0 320 134" role="img" aria-label="Rolo visto de topo com a medida a passar pelo centro do tubo">
+    <details id="fig-diametro" class="recolhe" open>
+    <summary>Como medir</summary>
+    <figure class="ilustracao">
+      <svg id="svg-diametro" viewBox="0 0 320 134" role="img" aria-label="Rolo visto de topo com a medida a passar pelo centro do tubo">
         <circle class="i-corpo" cx="160" cy="66" r="56"/>                                              <!-- rolo visto de topo -->
         <circle class="i-fino" cx="160" cy="66" r="44"/>                                               <!-- voltas de material -->
         <circle class="i-fino" cx="160" cy="66" r="32"/>
@@ -276,6 +375,7 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
       </svg>
       <figcaption>Mede de um lado ao outro, a passar pelo centro do tubo.</figcaption>
     </figure>
+    </details>
 
     <div class="campo medida" id="medida-caixa">
       <label for="medida">Diâmetro do rolo</label>
@@ -284,6 +384,8 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
     </div>
 
     <!-- O resultado fica logo abaixo da medida, para se ver enquanto se escreve (também no telemóvel). -->
+    <details id="conta" class="recolhe" open>
+    <summary>Ver a conta</summary>
     <div class="painel" id="painel" role="group" aria-label="Resultado">
       <div class="corte"><svg id="corte" viewBox="0 0 240 240" role="img" aria-label="Corte do rolo: tubo, material que resta e tamanho de um rolo novo"></svg></div>
       <div class="resultado" aria-live="polite">
@@ -298,15 +400,20 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
       <p class="margem" id="r-margem"></p>
       <p class="stock" id="r-stock"></p>
     </div>
+    </details>
     <div id="aviso" class="aviso" role="status"></div>
     <p id="demo" class="demo" hidden>Estás a ver valores de exemplo. Nada disto fica guardado. O exemplo desliga-se quando tocares num campo.</p>
     <p class="dados-linha"><span id="r-dados"></span> <button id="ir-dados" class="btn-texto" type="button"></button></p>
 
-    <div class="acoes">
-      <button id="juntar" class="btn btn-principal" type="button">Juntar ao inventário</button>
-      <button id="exemplo" class="btn btn-discreto" type="button">Ver exemplo</button>
+    <div class="barra-juntar">
+      <p id="barra-valor" class="barra-valor so-tlm" aria-live="polite"></p>
+      <div class="acoes">
+        <button id="juntar" class="btn btn-principal" type="button">Juntar ao inventário</button>
+        <button id="desfazer" class="btn" type="button" hidden>Desfazer</button>
+        <button id="exemplo" class="btn btn-discreto" type="button">Ver exemplo</button>
+      </div>
+      <small id="juntar-motivo" class="nota" role="status"></small>
     </div>
-    <small id="juntar-motivo" class="nota" role="status"></small>
   </section>
 
   <details id="dados" class="cartao calibracao recolhivel" data-cal="nova">
@@ -402,7 +509,7 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
   <details id="contagem" class="cartao recolhivel">
     <summary><span>Inventário</span> <span id="contagem-n" class="estado"></span></summary>
     <p class="nota">Para o inventário anual. Junta aqui os rolos que fores medindo. Os que estão por abrir não se medem: marca «Rolo por abrir» e escreve os metros da etiqueta. No fim, carrega em «Novo inventário»: este fica guardado em PDF ou Excel e começas outro de raiz.</p>
-    <div class="tabela-caixa">
+    <div class="tabela-caixa lista">
       <table>
         <thead><tr><th>Data</th><th>Material</th><th>Ref.</th><th class="n">Largura</th><th class="n">A registar (m)</th><th class="n">Estimativa (m)</th><th class="n">m²</th><th><span class="visualmente-oculto">Apagar</span></th></tr></thead>
         <tbody id="linhas"></tbody>
@@ -495,6 +602,42 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
 
   </div><!-- fim de #app -->
 
+  <!-- Mini tutorial: abre sozinho na primeira vez em cada aparelho e depois só em «Como se usa». -->
+  <dialog id="tutorial" class="tutorial" aria-label="Como se usa">
+    <p id="tut-passo" class="tut-passo"></p>
+    <section class="tut">
+      <h2>Escolhe o rolo</h2>
+      <p>Escolhe o material, a largura e a referência que está na etiqueta.</p>
+      <p>No telemóvel, os rolos que já registaste aparecem em «Últimos rolos»: um toque preenche tudo.</p>
+    </section>
+    <section class="tut" hidden>
+      <h2>Rolo aberto: mede</h2>
+      <div id="tut-desenho"></div>
+      <p>Mede de um lado ao outro, a passar pelo centro do tubo. Escreve em milímetros: 12 cm = 120 mm.</p>
+      <p>A página dá os metros e os m². Se pedir os dados do rolo novo, mede uma vez um rolo novo desse material.</p>
+    </section>
+    <section class="tut" hidden>
+      <h2>Rolo por abrir: não se mede</h2>
+      <p>Escolhe «Por abrir» e escreve os metros da etiqueta e quantos rolos iguais há.</p>
+      <p>Três rolos iguais entram de uma só vez.</p>
+    </section>
+    <section class="tut" hidden>
+      <h2>Junta ao inventário</h2>
+      <p>Confirma os m² e carrega em «Juntar ao inventário». Todos veem a mesma lista.</p>
+      <p>Enganaste-te? Carrega em «Desfazer». Mais tarde, apaga o rolo no ✕ da lista.</p>
+    </section>
+    <section class="tut" hidden>
+      <h2>No fim</h2>
+      <p>Abre «Inventário». Para teres o ficheiro sem fechar nada, descarrega em PDF ou Excel.</p>
+      <p>Quando estiver tudo contado, uma só pessoa carrega em «Novo inventário»: este fica guardado e a lista esvazia para todos.</p>
+    </section>
+    <div class="acoes">
+      <button id="tut-seguinte" class="btn btn-principal" type="button">Seguinte</button>
+      <button id="tut-anterior" class="btn btn-discreto" type="button">Anterior</button>
+      <button id="tut-fechar" class="btn-texto" type="button">Fechar</button>
+    </div>
+  </dialog>
+
   <footer>
     <p id="rodape-dados"></p>
     <p id="versao"></p>
@@ -514,7 +657,7 @@ footer { margin-top: 36px; color: var(--tinta-2); font-size: .92rem; }
    em vez de inventar um valor por defeito.
    --------------------------------------------------------------------------- */
 var CONFIG = {
-  versao: "1.2",                 // versão mostrada no rodapé
+  versao: "1.3",                 // versão mostrada no rodapé
   dataVersao: "2026-12-28",      // data da versão (ano-mês-dia)
 
   // Lista de materiais.
@@ -589,6 +732,11 @@ var CONFIG = {
     baseDados: "https://medicao-rolo-default-rtdb.europe-west1.firebasedatabase.app",              // endereço da base de dados (Bélgica)
     clienteGoogle: "264777522860-g0k5aesu0a8m5109kellg8ioevt7dtkp.apps.googleusercontent.com"     // cliente da entrada com Google
   },
+
+  // Acesso temporário por QR, sem conta Google. O código secreto NUNCA se escreve aqui (este ficheiro é público): vai só no QR.
+  // Quem manda são as regras da base de dados, que só abrem o ramo «temporario/<código>» até esta mesma hora.
+  //   null = desligado
+  acessoTemporario: { ate: "2026-12-30T00:00:00.000Z" },   // fim do dia 29/12/2026
 
   casasDecimais: 2,         // casas decimais dos metros (valor seguro arredondado por defeito)
   avisoFracao: 1.03,        // acima de 103 % de um rolo novo, pede para confirmar
@@ -1154,6 +1302,36 @@ function validarConfigNuvem(n) {
   return true;
 }
 
+// Diz se o acesso temporário por QR está ligado e ainda dentro do prazo.
+function acessoTemporarioAtivo(cfg, agoraMs) {
+  if (typeof cfg !== "object" || cfg === null) return false;                               // desligado
+  var ate = dataISO(cfg.ate);
+  return ate !== null && agoraMs < Date.parse(ate);
+}
+
+// Código do acesso temporário: só letras minúsculas e números, com 22 a 40 caracteres. Devolve "" se não servir.
+function codigoTemporario(v) {
+  return typeof v === "string" && /^[a-z0-9]{22,40}$/.test(v) ? v : "";
+}
+
+// Tira o código do fim do endereço («#inv=…»), como vem no QR.
+function codigoDoEndereco(hash) {
+  var m = /^#inv=([a-z0-9]+)$/.exec(typeof hash === "string" ? hash : "");
+  return m ? codigoTemporario(m[1]) : "";
+}
+
+// Últimos rolos diferentes (material + referência + largura), do mais recente para o mais antigo.
+function rolosRecentes(linhas, max) {
+  var vistos = {}, lista = [];
+  for (var i = linhas.length - 1; i >= 0 && lista.length < max; i--) {
+    var l = linhas[i], k = "r:" + l.material + "|" + (l.ref || "") + "|" + l.largura;      // o prefixo evita chaves especiais
+    if (tem(vistos, k)) continue;
+    vistos[k] = true;
+    lista.push({ material: l.material, ref: l.ref || "", largura: l.largura });
+  }
+  return lista;
+}
+
 // Traduz a resposta do Firebase a uma tentativa de entrada num motivo simples.
 function erroDeEntrada(codigo) {
   var c = String(codigo == null ? "" : codigo);
@@ -1291,6 +1469,8 @@ function validarCopia(texto) {
   var CH_ANT = "parcigraf.rolo.inventario-anterior.v1";     // último inventário fechado
   var CH_MAT = "parcigraf.rolo.materiais.v1";               // materiais adicionados
   var CH_SESSAO = "parcigraf.rolo.sessao.v1";               // sessão da base partilhada (para não pedir a conta de cada vez)
+  var CH_TEMP = "parcigraf.rolo.acesso-temporario.v1";      // código do QR temporário, para não se ler o QR de cada vez
+  var CH_TUT = "parcigraf.rolo.tutorial.v1";                // marca: este aparelho já viu o mini tutorial
   var CH_ENTRADA = "parcigraf.rolo.entrada.v1";             // pedido de entrada em curso (só dura enquanto o separador estiver aberto)
   var ENDERECO_GOOGLE = "https://accounts.google.com/o/oauth2/v2/auth";   // página da Google onde se escolhe a conta
   var CH_MIGRADO = "parcigraf.rolo.migrado.v1";             // marca: os dados antigos deste aparelho já foram enviados
@@ -1360,6 +1540,7 @@ function validarCopia(texto) {
   // Tudo passa por «pedir», o único sítio da página que fala com a internet. Os endereços são fixos e a
   // política de segurança (no topo do ficheiro) só deixa ligar aos servidores do Firebase.
   var sessao = null;            // { idToken, refreshToken, expira, email } depois de entrar com a conta Google
+  var codigoTemp = "";          // código do QR temporário; com ele não há conta nem sessão
   var versaoVista = "";         // marca da última versão dos dados que este aparelho leu
   var ligado = true;            // false quando o último pedido falhou por falta de rede
   function pedir(url, metodo, corpo, tipo) {
@@ -1387,6 +1568,10 @@ function validarCopia(texto) {
   function esquecerSessao() {
     sessao = null;
     try { localStorage.removeItem(CH_SESSAO); } catch (e) { /* sem armazenamento: nada a apagar */ }
+  }
+  function esquecerCodigo() {
+    codigoTemp = "";
+    try { localStorage.removeItem(CH_TEMP); } catch (e) { /* sem armazenamento: nada a apagar */ }
   }
   // Número ao acaso, comprido, para identificar o pedido de entrada.
   function aoAcaso() {
@@ -1431,7 +1616,9 @@ function validarCopia(texto) {
     });
   }
   // Pedido à base de dados, já com a sessão válida. caminho: "" (tudo) ou "/versao".
+  // Com o QR temporário, trabalha-se num ramo à parte, que as regras só abrem a quem souber o código e até à hora marcada.
   function pedirDados(metodo, caminho, corpo) {
+    if (codigoTemp) return pedir(NUVEM.baseDados + "/temporario/" + codigoTemp + caminho + ".json", metodo, corpo);
     var antes = sessao && sessao.idToken && sessao.expira - Date.now() > 300000 ? Promise.resolve("ok") : renovar();   // renova 5 minutos antes de acabar
     return antes.then(function (r) {
       if (r === "rede") return { ok: false, estado: 0, dados: null };
@@ -1839,6 +2026,76 @@ function validarCopia(texto) {
     $(vazios.length ? vazios[0] : "cal-tubo").focus();
   });
 
+  // ---------- vista de telemóvel ----------
+  var TLM = window.matchMedia("(max-width: 600px)");
+  // As explicações ficam recolhidas no telemóvel e sempre abertas no computador (onde o título delas nem aparece).
+  function ajustarEcra() { ["fig-diametro", "conta"].forEach(function (id) { $(id).open = !TLM.matches; }); }
+  ajustarEcra();
+  if (TLM.addEventListener) TLM.addEventListener("change", ajustarEcra);
+  // Resultado na barra de baixo: os m² em grande e os metros ao lado.
+  function mostrarBarra(metros, w) {
+    var p = $("barra-valor"), forte = document.createElement("b");
+    p.textContent = "";
+    if (!(metros >= 0)) return;
+    var temArea = isFinite(w);
+    forte.textContent = temArea ? fmtM.format(areaDe(metros, w)) + " m²" : fmtM.format(metros) + " m";
+    p.appendChild(forte);
+    if (temArea) p.appendChild(document.createTextNode(" " + fmtM.format(metros) + " m"));
+  }
+  $("modo-medir").addEventListener("click", function () { if ($("fechado").checked) $("fechado").click(); });
+  $("modo-fechado").addEventListener("click", function () { if (!$("fechado").checked) $("fechado").click(); });
+  // Últimos rolos usados, tirados do inventário em curso e do anterior: um toque preenche material, largura e referência.
+  function desenharRecentes() {
+    var caixa = $("recentes"), mats = todosMateriais(), n = 0;
+    caixa.textContent = "";
+    rolosRecentes((inventarioAnterior ? inventarioAnterior.linhas : []).concat(contagem), 8).forEach(function (r) {
+      var m = mats.filter(function (x) { return x.nome === r.material; })[0];
+      if (!m) return;                                                       // material que já não existe
+      var b = document.createElement("button"), forte = document.createElement("b"), peq = document.createElement("small");
+      b.type = "button"; b.className = "recente";
+      forte.textContent = r.ref || r.material.replace(/^Vinil de (.)/, function (_, l) { return l.toUpperCase(); }); peq.textContent = fmt0.format(r.largura) + " mm";
+      b.setAttribute("aria-label", r.material + (r.ref ? " " + r.ref : "") + ", " + fmt0.format(r.largura) + " mm");
+      b.appendChild(forte); b.appendChild(document.createTextNode(" ")); b.appendChild(peq);
+      b.addEventListener("click", function () { usarRecente(m.id, r); });
+      caixa.appendChild(b); n++;
+    });
+    $("recentes-caixa").hidden = !n;
+  }
+  function usarRecente(id, r) {
+    materialId = id; $("material").value = id;
+    fecharNovoMaterial(); preencherLarguras();
+    var naLista = Array.prototype.some.call($("largura").options, function (o) { return o.value === String(r.largura); });
+    if (!$("largura").hidden) $("largura").value = naLista ? String(r.largura) : "livre";
+    if (!naLista) $("largura-livre").value = paraCampo(r.largura, 2);
+    mostrarCaixaLargura();
+    $("ref").value = r.ref;
+    aEditar = false; mostrarDados(); atualizar();
+    $(estaPorAbrir() ? "fechado-quantos" : "medida").focus();               // falta só isto
+  }
+
+  // ---------- mini tutorial ----------
+  var passos = document.querySelectorAll("#tutorial .tut"), passo = 0;
+  var desenho = $("svg-diametro").cloneNode(true);                          // o mesmo desenho que está na página
+  desenho.removeAttribute("id"); $("tut-desenho").appendChild(desenho);
+  function mostrarPasso(i) {
+    passo = Math.max(0, Math.min(passos.length - 1, i));
+    Array.prototype.forEach.call(passos, function (s, k) { s.hidden = k !== passo; });
+    $("tut-passo").textContent = "Como se usa · " + (passo + 1) + " de " + passos.length;
+    $("tut-anterior").hidden = passo === 0;
+    $("tut-seguinte").textContent = passo === passos.length - 1 ? "Começar" : "Seguinte";
+    $("tut-fechar").hidden = passo === passos.length - 1;
+  }
+  function abrirTutorial() {
+    var d = $("tutorial");
+    if (typeof d.showModal !== "function" || d.open) return;                // navegador antigo: fica sem tutorial, o resto trabalha na mesma
+    mostrarPasso(0); d.showModal();
+  }
+  $("ver-tutorial").addEventListener("click", abrirTutorial);
+  $("tut-seguinte").addEventListener("click", function () { if (passo === passos.length - 1) $("tutorial").close(); else mostrarPasso(passo + 1); });
+  $("tut-anterior").addEventListener("click", function () { mostrarPasso(passo - 1); });
+  $("tut-fechar").addEventListener("click", function () { $("tutorial").close(); });
+  $("tutorial").addEventListener("close", function () { gravar(CH_TUT, true); });
+
   // ---------- rolo por abrir: regista-se o que diz a etiqueta, sem medir ----------
   function estaPorAbrir() { return !modoExemplo && $("fechado").checked; }
   // Mostra só os campos que interessam: medir (diâmetro) ou etiqueta (metros e quantidade).
@@ -1847,6 +2104,7 @@ function validarCopia(texto) {
     $("fechado-campos").hidden = !sim;
     ["fig-diametro", "medida-caixa", "dados"].forEach(function (id) { $(id).hidden = sim; });
     $("painel").className = sim ? "painel sem-desenho" : "painel";
+    $("modo-medir").setAttribute("aria-pressed", String(!sim)); $("modo-fechado").setAttribute("aria-pressed", String(sim));
     return sim;
   }
   // Resultado de um rolo por abrir. Não usa os dados do rolo novo: serve para materiais nunca medidos.
@@ -1867,6 +2125,7 @@ function validarCopia(texto) {
     $("r-area").textContent = partes.join(" · ");
     $("r-margem").textContent = r.metros > 0 ? "Metros da etiqueta, sem margem de erro." : "";
     $("r-stock").textContent = ""; $("r-dados").textContent = ""; $("ir-dados").hidden = true;
+    mostrarBarra(r.metros > 0 ? r.metros * (n || 1) : NaN, w);
     mostrarLista($("aviso"), avisos);
     if (refEmFalta()) motivo = "falta a referência do rolo";
     else if (!isFinite(w)) motivo = "falta a largura do rolo (em mm)";
@@ -1903,6 +2162,7 @@ function validarCopia(texto) {
     var w = larguraAtual();
     $("r-contexto").textContent = modoExemplo ? "Exemplo" : m.nome + (ref ? " " + ref : "") + (isFinite(w) ? " · " + fmt0.format(w) + " mm" : "");
     ultimo = null;
+    mostrarBarra(NaN, w);
     if (r.erro) {
       $("r-metros").textContent = "—"; $("r-area").textContent = ""; $("r-margem").textContent = ""; $("r-stock").textContent = "";
       var msg = {
@@ -1922,6 +2182,7 @@ function validarCopia(texto) {
       animarPara(0, cal, 0);
     } else {
       var seguro = valorSeguro(r);
+      mostrarBarra(seguro, w);
       $("r-metros").textContent = fmtM.format(seguro);                       // o número grande é o valor a registar
       var partes = [];
       if (isFinite(w)) partes.push(fmtM.format(areaDe(seguro, w)) + " m²");
@@ -1995,9 +2256,9 @@ function validarCopia(texto) {
   });
 
   // ---------- inventário (por dentro: «contagem») ----------
-  function celula(tr, texto, numerica) {
+  function celula(tr, texto, numerica, classe) {
     var td = document.createElement("td"); td.textContent = texto;          // sempre como texto
-    if (numerica) td.className = "n";
+    td.className = ((numerica ? "n " : "") + (classe || "")).trim();
     tr.appendChild(td);
   }
   function desenharContagem() {
@@ -2011,9 +2272,10 @@ function validarCopia(texto) {
     contagem.slice().reverse().forEach(function (l, iInv) {                 // o mais recente primeiro
       var i = contagem.length - 1 - iInv;                                   // posição verdadeira na lista
       var tr = document.createElement("tr");
-      celula(tr, dataLocal(l.quando)); celula(tr, l.material); celula(tr, l.ref || "");
+      celula(tr, dataLocal(l.quando)); celula(tr, l.material, false, "c-mat"); celula(tr, l.ref || "");
       celula(tr, fmt0.format(l.largura) + " mm", true); celula(tr, fmtM.format(l.seguro), true);
-      celula(tr, l.porAbrir === true ? "por abrir" : fmtM.format(l.metros), true); celula(tr, fmtM.format(areaDe(l.seguro, l.largura)), true);
+      celula(tr, l.porAbrir === true ? "por abrir" : fmtM.format(l.metros), true); celula(tr, fmtM.format(areaDe(l.seguro, l.largura)), true, "c-m2");
+      celula(tr, (l.ref ? l.ref + " · " : "") + fmt0.format(l.largura) + " mm · " + fmtM.format(l.seguro) + " m" + (l.porAbrir === true ? " · por abrir" : ""), false, "c-resumo");   // só no telemóvel
       var tdA = document.createElement("td"), bA = document.createElement("button");
       bA.type = "button"; bA.className = "apagar"; bA.textContent = "✕";
       bA.setAttribute("aria-label", "Apagar este rolo do inventário");
@@ -2024,14 +2286,15 @@ function validarCopia(texto) {
           $("acoes-msg").textContent = r === "falha" ? MSG_FALHA : "Rolo apagado do inventário." + aviso(r);
         });
       }, function () { $("acoes-msg").textContent = "Carrega outra vez em «Apagar?» para tirar este rolo do inventário."; });
-      tdA.appendChild(bA); tr.appendChild(tdA); corpo.appendChild(tr);
+      tdA.className = "c-apagar"; tdA.appendChild(bA); tr.appendChild(tdA); corpo.appendChild(tr);
     });
     // totais por material + referência + largura
     var tot = $("totais"); tot.textContent = "";
     totaisInventario(contagem).forEach(function (g) {
       var tr = document.createElement("tr");
-      celula(tr, g.material); celula(tr, g.ref); celula(tr, fmt0.format(g.largura) + " mm", true);
-      celula(tr, String(g.n), true); celula(tr, fmtM.format(g.m), true); celula(tr, fmtM.format(g.m2), true);
+      celula(tr, g.material, false, "c-mat"); celula(tr, g.ref); celula(tr, fmt0.format(g.largura) + " mm", true);
+      celula(tr, String(g.n), true); celula(tr, fmtM.format(g.m), true); celula(tr, fmtM.format(g.m2), true, "c-m2");
+      celula(tr, (g.ref ? g.ref + " · " : "") + fmt0.format(g.largura) + " mm · " + (g.n === 1 ? "1 rolo" : g.n + " rolos") + " · " + fmtM.format(g.m) + " m", false, "c-resumo");   // só no telemóvel
       tot.appendChild(tr);
     });
     var n = contagem.length;
@@ -2040,7 +2303,24 @@ function validarCopia(texto) {
     ["descarregar-pdf", "descarregar", "copiar", "novo-inv-abrir"].forEach(function (id) { $(id).disabled = !n; });   // sem rolos não há nada para guardar
     if (!n) { $("csv-caixa").hidden = true; $("novo-inv").hidden = true; }
     mostrarAnterior();
+    desenharRecentes();
+    $("desfazer").hidden = !porDesfazer().length;
   }
+  // Desfazer: tira do inventário os rolos que este aparelho acabou de juntar (e só esses).
+  var ultimosIds = [];
+  function porDesfazer() { return ultimosIds.filter(function (id) { return tem(estado.inventario, id); }); }
+  $("desfazer").addEventListener("click", function () {
+    var ids = porDesfazer(), alt = {};
+    if (aJuntar || !ids.length) return;
+    ids.forEach(function (id) { alt["inventario/" + id] = null; });
+    $("desfazer").disabled = true; aJuntar = true;
+    guardar(alt).then(function (r) {
+      $("desfazer").disabled = false; aJuntar = false;
+      if (r === "falha") { $("juntar-motivo").textContent = MSG_FALHA; return; }
+      ultimosIds = []; desenharContagem(); atualizar();
+      $("juntar-motivo").textContent = (ids.length === 1 ? "Desfeito: o último rolo saiu do inventário." : "Desfeito: os últimos " + ids.length + " rolos saíram do inventário.") + aviso(r);
+    });
+  });
   var aJuntar = false;                                                      // true enquanto se espera pela gravação (dois toques não juntam a dobrar)
   $("juntar").addEventListener("click", function () {
     if (aJuntar || modoExemplo || !ultimo || !isFinite(ultimo.w)) return;
@@ -2059,10 +2339,13 @@ function validarCopia(texto) {
     guardar(alt).then(function (r) {
       aJuntar = false;
       if (r === "falha") { $("juntar").disabled = false; $("juntar-motivo").textContent = MSG_FALHA; return; }
+      ultimosIds = linhas.map(function (l) { return l.id; });
       desenharContagem();
       $("contagem").open = true;                                            // mostra a lista onde o rolo foi parar
       var campo = fechado ? "fechado-quantos" : "medida";                   // os metros da etiqueta ficam: costumam ser iguais no rolo seguinte
-      $(campo).value = ""; $(campo).focus(); atualizar();                   // pronto para o rolo seguinte
+      $(campo).value = ""; atualizar();                                     // pronto para o rolo seguinte
+      if (TLM.matches) { if (document.activeElement) document.activeElement.blur(); $("cartao-medir").scrollIntoView(); }   // no telemóvel, fecha o teclado e volta ao topo, onde estão os últimos rolos
+      else $(campo).focus();
       var feito = n === 1 ? "Rolo juntado ao inventário" : n + " rolos juntados ao inventário";
       $("acoes-msg").textContent = feito + "." + aviso(r);
       $("juntar-motivo").textContent = feito + " (" + contagem.length + " no total). " + (fechado ? "Podes registar o seguinte." : "Podes medir o seguinte.") + aviso(r);
@@ -2334,15 +2617,20 @@ function validarCopia(texto) {
 
   // ---------- base partilhada: ecrã de entrada, ligação e novidades dos colegas ----------
   var ecraPronto = false;
+  var QR_ATIVO = !!NUVEM && acessoTemporarioAtivo(CONFIG.acessoTemporario, Date.now());
+  var ATE_QUANDO = QR_ATIVO ? "até ao fim de " + dataCurta(new Date(Date.parse(CONFIG.acessoTemporario.ate) - 1000).toISOString()) : "";
   function mostrarLigacao(sim) {
     ligado = sim;
     if (!NUVEM) return;
     $("barra-nuvem").className = sim ? "barra" : "barra desligado";
-    $("estado-nuvem").textContent = sim ? "Dados partilhados pela equipa" + (sessao && sessao.email ? " · " + sessao.email : "") + "." : "Sem ligação à internet: não é possível gravar até a ligação voltar.";
+    $("estado-nuvem").textContent = sim ? (codigoTemp ? "Inventário sem login, " + ATE_QUANDO + "." : "Dados partilhados pela equipa" + (sessao && sessao.email ? " · " + sessao.email : "") + ".") : "Sem ligação à internet: não é possível gravar até a ligação voltar.";
   }
   function mostrarPorta(mensagem) {
     $("app").hidden = true; $("porta").hidden = false;
-    $("entrar").disabled = false;
+    $("porta-google").hidden = !!codigoTemp; $("porta-qr").hidden = !codigoTemp;
+    $("porta-nota-qr").hidden = !QR_ATIVO;
+    if (QR_ATIVO) $("porta-nota-qr").textContent = "O inventário em curso faz-se pelo QR, sem conta, " + ATE_QUANDO + ". Para o abrires, lê o QR com a câmara.";
+    $("entrar").disabled = false; $("tentar").disabled = false;
     mostrarLista($("porta-msg"), mensagem ? [mensagem] : []);
   }
   var MSG_ENTRADA = {
@@ -2352,31 +2640,36 @@ function validarCopia(texto) {
     "config": "A entrada com Google não está bem configurada. Vê o GUIA_PARTILHA.md.",
     "outro": "Não foi possível entrar. Tenta outra vez daqui a pouco."
   };
+  var MSG_QR_FIM = "Este QR já não dá acesso: o prazo acabou ou o código foi mudado. Entra com a conta Google.";
   function semAcesso() {
+    if (codigoTemp) { esquecerCodigo(); mostrarPorta(MSG_QR_FIM); return; }
     var quem = sessao && sessao.email ? "A conta " + sessao.email : "Esta conta";
     esquecerSessao();
     mostrarPorta(quem + " não está na lista de quem pode usar esta página. Pede a quem gere a página para a juntar, ou entra com outra conta.");
   }
   function sessaoTerminou() {
+    if (codigoTemp) { esquecerCodigo(); mostrarPorta(MSG_QR_FIM); return; }
     esquecerSessao();
     mostrarPorta("A sessão terminou ou o acesso desta conta foi retirado. Entra outra vez.");
   }
   // Depois de haver sessão: lê os dados e mostra a página.
   function abrirBasePartilhada() {
-    $("entrar").disabled = true;
+    $("entrar").disabled = true; $("tentar").disabled = true;
     mostrarLista($("porta-msg"), ["A carregar os dados…"]);
     carregarNuvem().then(function (r) {
       if (r === "ok") { arrancarEcra(); mostrarLigacao(true); return; }
       if (r === "sessao") { semAcesso(); return; }                          // a base de dados recusou: a conta não está na lista
-      $("entrar").disabled = false;
-      mostrarLista($("porta-msg"), [r === "rede" ? "Sem ligação à internet. Confirma a rede e carrega em «Entrar com Google» outra vez." : "A base de dados não respondeu como esperado. Tenta outra vez daqui a pouco."]);
+      $("entrar").disabled = false; $("tentar").disabled = false;
+      mostrarLista($("porta-msg"), [r === "rede" ? "Sem ligação à internet. Confirma a rede e carrega em «" + (codigoTemp ? "Tentar outra vez" : "Entrar com Google") + "»" + (codigoTemp ? "." : " outra vez.") : "A base de dados não respondeu como esperado. Tenta outra vez daqui a pouco."]);
     });
   }
   $("entrar").addEventListener("click", function () { if (sessao) abrirBasePartilhada(); else irParaGoogle(); });
+  $("tentar").addEventListener("click", abrirBasePartilhada);
   $("sair").addEventListener("click", function () {
-    esquecerSessao();
+    var eraQR = !!codigoTemp;
+    if (eraQR) esquecerCodigo(); else esquecerSessao();                     // sair do QR não termina a sessão da conta Google
     estado = { calibracoes: {}, materiais: {}, inventario: {}, anterior: null }; derivar();   // os dados saem da memória deste aparelho
-    mostrarPorta("Saíste. A conta Google continua aberta neste browser; só esta página deixou de a usar.");
+    mostrarPorta(eraQR ? "Saíste do inventário sem login. Para voltar, lê o QR outra vez." : "Saíste. A conta Google continua aberta neste browser; só esta página deixou de a usar.");
   });
   // Volta a desenhar a página depois de chegarem novidades, sem estragar o que o operador está a escrever.
   function refrescarEcra() {
@@ -2392,7 +2685,7 @@ function validarCopia(texto) {
   }
   // De 20 em 20 segundos pergunta só pela marca da versão; se mudou, alguém gravou e lê-se tudo outra vez.
   function sincronizar() {
-    if (!NUVEM || !sessao || !ecraPronto || $("app").hidden || document.hidden) return;
+    if (!NUVEM || (!sessao && !codigoTemp) || !ecraPronto || $("app").hidden || document.hidden) return;
     pedirDados("GET", "/versao").then(function (res) {
       if (!res.ok) {
         if (res.estado === 0) mostrarLigacao(false);
@@ -2417,6 +2710,8 @@ function validarCopia(texto) {
   function arrancarEcra() {
     $("porta").hidden = true; $("app").hidden = false;
     $("barra-nuvem").hidden = !NUVEM;
+    $("nota-qr").hidden = !QR_ATIVO || !!codigoTemp;                        // quem entrou com conta está noutra lista: tem de saber
+    if (QR_ATIVO) $("nota-qr").textContent = "Atenção: " + ATE_QUANDO + ", o inventário faz-se pelo QR, sem login. O que juntares aqui, com a conta Google, fica numa lista à parte.";
     $("enviar-local-caixa").hidden = !haDadosAntigos();
     if (ecraPronto) { refrescarEcra(); return; }
     ecraPronto = true;
@@ -2432,10 +2727,11 @@ function validarCopia(texto) {
     desenharContagem();
     $("contagem").open = contagem.length > 0;                               // o inventário só aparece aberto se tiver rolos
     atualizar();
+    if (ler(CH_TUT) !== true) abrirTutorial();                              // primeira vez neste aparelho
   }
   $("versao").textContent = "Medição de Rolo v" + CONFIG.versao + " · " + dataCurta(CONFIG.dataVersao + "T12:00:00Z");
   $("rodape-dados").textContent = NUVEM
-    ? "Os dados são partilhados pela equipa e ficam numa base de dados da Google (Firebase, na Europa), onde só entram as contas Google da equipa. A página só fala com essa base de dados e com a entrada da Google."
+    ? "Os dados são partilhados pela equipa e ficam numa base de dados da Google (Firebase, na Europa), onde só entram as contas Google da equipa" + (QR_ATIVO ? " e, " + ATE_QUANDO + ", quem tiver o QR do inventário" : "") + ". A página só fala com essa base de dados e com a entrada da Google."
     : "Os dados ficam guardados só neste aparelho. Esta página não envia nada para lado nenhum.";
   $("copia-nota").textContent = NUVEM
     ? "Os dados estão na base partilhada. Exporta uma cópia de vez em quando e guarda o ficheiro: é a tua salvaguarda se alguém apagar ou alterar alguma coisa por engano."
@@ -2446,13 +2742,23 @@ function validarCopia(texto) {
   } else {
     var guardada = ler(CH_SESSAO);
     var resposta = null;
+    var doQR = codigoDoEndereco(location.hash);
+    if (location.hash.indexOf("#inv=") === 0) {                             // o código sai logo do endereço
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }
+    }
+    if (QR_ATIVO) codigoTemp = doQR || codigoTemporario(ler(CH_TEMP));
+    if (codigoTemp) gravar(CH_TEMP, codigoTemp); else esquecerCodigo();
+    window.addEventListener("hashchange", function () { if (location.hash.indexOf("#inv=") === 0) location.reload(); });   // QR lido com a página já aberta
     if (/(^|[#&])(id_token|error)=/.test(location.hash)) {                  // a Google acabou de devolver o browser a esta página
       var pedido = null;
       try { pedido = JSON.parse(sessionStorage.getItem(CH_ENTRADA) || "null"); sessionStorage.removeItem(CH_ENTRADA); } catch (e) { pedido = null; }
       resposta = lerRespostaGoogle(location.hash, pedido);
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { location.hash = ""; }   // o comprovativo sai logo do endereço
     }
-    if (resposta && resposta.idToken) {
+    if (codigoTemp) {
+      mostrarPorta("");
+      abrirBasePartilhada();
+    } else if (resposta && resposta.idToken) {
       mostrarPorta("");
       $("entrar").disabled = true;
       mostrarLista($("porta-msg"), ["A entrar…"]);
@@ -2466,7 +2772,7 @@ function validarCopia(texto) {
       mostrarPorta("");
       abrirBasePartilhada();
     } else {
-      mostrarPorta("");
+      mostrarPorta(doQR ? MSG_QR_FIM : "");
     }
   }
 })();
